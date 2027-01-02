@@ -853,7 +853,21 @@ def _derive_localized_title_en(slug: str) -> str:
     return f"{prefix}{trimmed}" if trimmed else "Analytical Episode"
 
 
-DEFAULT_STARTER_BG_PHOTO = "intro_plate.jpg"
+DEFAULT_STARTER_BG_PHOTO = "baghdad_clean.jpg"
+_STARTER_CHAPTER_DURATION_S = 4.0
+
+
+def derive_end_screen_window_seconds(
+    closing_duration_s: float | None,
+    *,
+    min_window: int = 5,
+    max_window: int = 20,
+) -> int:
+    """Derive a YouTube Studio end-screen window (5..20s) from the closing shot duration."""
+    if closing_duration_s is None or closing_duration_s <= 0.0:
+        return min_window
+    floored = int(float(closing_duration_s) // 1)
+    return max(min_window, min(max_window, floored))
 
 
 def _normalize_bg_photo_asset(bg_photo: str | Path | None, *, repo_root: Path) -> str:
@@ -1099,19 +1113,32 @@ so ``python3 pipeline/build_video.py --episode <slug> --chapter 1 --draft`` work
 """
 from __future__ import annotations
 
-from manim import UP, VGroup
+from manim import PI, UP, GrowFromCenter, Rotate, linear
 
 from components.arabic import pop_in
+from components.shot_helpers import attach_fg_float, attach_fg_pulse
 from components.sync import SyncedChapterScene
 
 try:
-    from .shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
+    from .shots01_intro import (
+        ACCENT_RING_BASE_OPACITY,
+        ACCENT_RING_PULSE_AMP,
+        EPISODE_SLUG,
+        EPISODE_TITLE,
+        S01Intro,
+    )
 except ImportError:
-    from shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
+    from shots01_intro import (
+        ACCENT_RING_BASE_OPACITY,
+        ACCENT_RING_PULSE_AMP,
+        EPISODE_SLUG,
+        EPISODE_TITLE,
+        S01Intro,
+    )
 
 
 class Chapter01(SyncedChapterScene):
-    """Starter chapter assembling ``S01Intro``."""
+    """Starter chapter assembling ``S01Intro`` as a full 4.0s animated shot."""
 
     audio_duration = 4.0
 
@@ -1119,8 +1146,26 @@ class Chapter01(SyncedChapterScene):
         shot = S01Intro()
         stack = shot.build()
         self.add(stack.plate)
-        self.play(pop_in(VGroup(stack.header, stack.visual), shift=UP * 0.18), run_time=0.8)
-        self.wait(0.8)
+        self.play(
+            pop_in(stack.header, shift=UP * 0.18),
+            GrowFromCenter(stack.visual),
+            run_time=0.8,
+        )
+        attach_fg_float(self, stack.visual, amp=0.035, freq=1.4)
+        attach_fg_pulse(
+            self,
+            stack.accent_ring,
+            base_opacity=ACCENT_RING_BASE_OPACITY,
+            amp=ACCENT_RING_PULSE_AMP,
+            freq=2.0,
+        )
+        rem = max(0.5, float(self.audio_duration) - 1.05)
+        self.play(
+            Rotate(stack.orbit_ring, angle=0.32 * rem * PI / 2.0, rate_func=linear),
+            run_time=rem,
+        )
+        self.wait(0.25)
+        self.lint_frame()
 
 
 __all__ = ["Chapter01", "EPISODE_SLUG", "EPISODE_TITLE", "S01Intro"]
@@ -1294,8 +1339,13 @@ def _analytics_cadence_export_profiles() -> dict[str, dict[str, object]]:
     }
 
 
-def _analytics_cadence_checklists(slug: str) -> tuple[dict[str, object], dict[str, object]]:
+def _analytics_cadence_checklists(
+    slug: str,
+    *,
+    closing_duration_s: float = _STARTER_CHAPTER_DURATION_S,
+) -> tuple[dict[str, object], dict[str, object]]:
     """Return YouTube 8K60 and Facebook 1080p60 pre-upload checklist blocks."""
+    end_screen_window_s = derive_end_screen_window_seconds(closing_duration_s)
     yt_checklist: dict[str, object] = {
         "initial_visibility": "Private",
         "required_steps": [
@@ -1303,10 +1353,10 @@ def _analytics_cadence_checklists(slug: str) -> tuple[dict[str, object], dict[st
             {"step_id": "verify_sdr_4320p60", "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation."},
             {"step_id": "verify_audio_loudness", "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping."},
             {"step_id": "verify_captions_and_chapters", "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve."},
-            {"step_id": "configure_youtube_end_screen", "description": "Configure the YouTube Studio end screen (final 15-20s): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure."},
+            {"step_id": "configure_youtube_end_screen", "description": f"Configure the YouTube Studio end screen (final {end_screen_window_s}s inside the closing shot): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure."},
         ],
         "youtube_end_screen": {
-            "enabled": True, "window_seconds_before_end": 20, "avoid_caption_overlap": True,
+            "enabled": True, "window_seconds_before_end": end_screen_window_s, "avoid_caption_overlap": True,
             "elements": [
                 {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
                 {"type": "subscribe", "channel_handle": "@alfarqadiiraq", "position": "bottom_right"},
@@ -1480,7 +1530,7 @@ def _compile_scaffold_captions(
         },
         "youtube_end_screen": {
             "enabled": True,
-            "window_seconds_before_end": 20,
+            "window_seconds_before_end": derive_end_screen_window_seconds(_STARTER_CHAPTER_DURATION_S),
             "elements": [
                 {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
                 {"type": "subscribe", "channel_handle": "@alfarqadiiraq", "position": "bottom_right"},

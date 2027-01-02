@@ -1451,6 +1451,15 @@ class S123Year2015(ShotScene):
         )
 
 
+# Explicit reusable Top Caption Safe Zone (WebVTT line:10%,start / TTML topRegion x=[10%,90%], y=[10%,25%]).
+TOP_CAPTION_SAFE_ZONE = {
+    "top_caption_band": {
+        "scene": (-5.69, 5.69, 2.00, 3.20),
+        "normalized": (0.10, 0.10, 0.90, 0.25),
+        "kind": "top_caption",
+    },
+}
+
 # Explicit reusable YouTube 16:9 End-Screen Overlay Safe Zones.
 YOUTUBE_ENDSCREEN_SAFE_ZONES = {
     "left_video_card": {
@@ -1472,14 +1481,14 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 
 
 def _build_endbridge_left_panel() -> Group:
-    """Build the open RTL closing bridge panel with 1.33x brand_lockup icons and balanced conjunction."""
-    next_ep_lbl = ar_line("الحلقة القادمة", 8.60, size=SIZE.card_title, color=C.GOLD_TINT)
+    """Build the open RTL closing bridge panel sized for the middle band (strictly between top captions and end-screen cards)."""
+    next_ep_lbl = ar_line("الحلقة القادمة", 8.40, size=SIZE.card_title, color=C.GOLD_TINT)
     ur_sub_txt = ar_body_line(
         "بوابة أور",
         size=SIZE.body,
         weight="NORMAL",
         color=C.TEAL_LIGHT,
-        max_width=3.00,
+        max_width=2.90,
         alignment="RIGHT",
         strict_single_line=True,
     )
@@ -1488,28 +1497,28 @@ def _build_endbridge_left_panel() -> Group:
         size=SIZE.body,
         weight="NORMAL",
         color=C.GOLD_LIGHT,
-        max_width=3.00,
+        max_width=2.90,
         alignment="RIGHT",
         strict_single_line=True,
     )
-    ur_logo = load_product_logo("ur_portal.png", height=0.46)
-    iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
+    ur_logo = load_product_logo("ur_portal.png", height=0.38)
+    iraqpass_ic = qmark(size=58, color=GOLD, bg=C.BG)
 
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
-    sep_conj = ar_body_line("و", size=28, weight="NORMAL", color=C.CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
-    promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.22, aligned_edge=ORIGIN)
+    sep_conj = ar_body_line("و", size=26, weight="NORMAL", color=C.CREAM, max_width=0.55, alignment="CENTER", strict_single_line=True)
+    promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.20, aligned_edge=ORIGIN)
 
-    sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.85)
+    sep = _divider(color=TEAL, width=8.40, orientation="h", stroke_width=1.4, opacity=0.85)
 
-    act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.40, size=SIZE.body, color=C.CREAM)
-    bridge_arrow = Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6)
-    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.20, size=SIZE.body, color=C.GOLD_TINT)
-    action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.24)
+    act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.30, size=SIZE.body, color=C.CREAM)
+    bridge_arrow = Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=2.6)
+    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.10, size=SIZE.body, color=C.GOLD_TINT)
+    action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.22)
 
-    end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.60, size=SIZE.body, color=C.CREAM)
-    lower_blk = rtl_stack(promise_sub, sep, action_row, end_cue, buff=0.26, aligned_edge=RIGHT)
-    left_plaque = rtl_stack(next_ep_lbl, lower_blk, buff=0.32, aligned_edge=RIGHT)
+    end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.40, size=SIZE.body, color=C.CREAM)
+    lower_blk = rtl_stack(promise_sub, sep, action_row, end_cue, buff=0.16, aligned_edge=RIGHT)
+    left_plaque = rtl_stack(next_ep_lbl, lower_blk, buff=0.20, aligned_edge=RIGHT)
     left_plaque.bridge_arrow = bridge_arrow
     left_plaque.act_l = act_l
     return left_plaque
@@ -1592,11 +1601,19 @@ def _play_endbridge_ambient(scene, p, right_plaque, left_plaque, bridge_arrow) -
 
 
 class S124EndBridge(ShotScene):
-    """Unbroken YouTube End-Screen Bridge (>= 6.0s active duration, 100% clear of
-    YOUTUBE_ENDSCREEN_SAFE_ZONES strictly above y = -0.95) with live portal/app preview & subscribe pulse."""
+    """Unbroken YouTube End-Screen Bridge (>= 6.0s active duration) rebuilt into three
+    strictly non-overlapping vertical bands:
+      1. Top band (y in [2.00, 4.00]): strictly clear for TOP_CAPTION_SAFE_ZONE (10%-25%).
+      2. Middle band (y in [-0.92, 1.92]): single-line RTL headline, right-aligned tall
+         smartphone preview, vertical gold divider, and left-side action cues.
+      3. Bottom band (y in [-4.00, -0.95]): strictly clear for YOUTUBE_ENDSCREEN_SAFE_ZONES.
+    """
 
+    TOP_CAPTION_ZONE = TOP_CAPTION_SAFE_ZONE
     ENDSCREEN_ZONES = YOUTUBE_ENDSCREEN_SAFE_ZONES
     MIN_ACTIVE_DURATION = 6.0
+    MIDDLE_BAND_TOP_Y = 1.92
+    MIDDLE_BAND_BOTTOM_Y = -0.92
 
     def build(self):
         p = CH11_PLATES.plate(
@@ -1607,31 +1624,31 @@ class S124EndBridge(ShotScene):
             z_index=-10,
         )
 
-        # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20) & clearing top-left logo
+        # Middle band top edge sits strictly below TOP_CAPTION_SAFE_ZONE (y_bottom = +2.00)
         promise_main = fit(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=C.CREAM), 10.40)
-        promise_main.to_edge(UP, buff=0.80)
+        promise_main.next_to([0.0, self.MIDDLE_BAND_TOP_Y, 0.0], DOWN, buff=0.0)
         promise_main.align_to([5.58, 0, 0], RIGHT)
         clamp_safe(promise_main)
 
         # RIGHT (Primary RTL focal object): Realistic tall ~9:19.5 smartphone via shared smartphone_mockup()
-        # Positioned strictly above y = -0.92 so 100% clear of YOUTUBE_ENDSCREEN_SAFE_ZONES
+        # Sized cleanly for the middle band strictly above y = -0.92 (0% overlap with YOUTUBE_ENDSCREEN_SAFE_ZONES)
         from components.tokens import tag_ui_contrast
 
-        ur_logo_phone = load_product_logo("ur_portal.png", height=0.46)
+        ur_logo_phone = load_product_logo("ur_portal.png", height=0.34)
         badge_bg = tag_ui_contrast(
             RoundedRectangle(
-                corner_radius=0.12, width=1.18, height=0.30,
+                corner_radius=0.10, width=0.84, height=0.22,
                 fill_color=TEAL, fill_opacity=0.24, stroke_color=TEAL, stroke_width=2.0,
             ),
             check_stroke=True,
         )
         badge_bar = RoundedRectangle(
-            corner_radius=0.05, width=0.68, height=0.09,
+            corner_radius=0.04, width=0.48, height=0.07,
             fill_color=C.TEAL_LIGHT, fill_opacity=0.95, stroke_width=0,
         ).match_x(badge_bg).match_y(badge_bg)
         status_badge = VGroup(badge_bg, badge_bar)
         right_plaque = smartphone_mockup(
-            target_height=2.96,
+            target_height=1.94,
             accent=TEAL,
             emblem_mob=ur_logo_phone,
             show_chip=False,
@@ -1643,14 +1660,19 @@ class S124EndBridge(ShotScene):
         )
         right_plaque.step_bars = list(right_plaque.bars)
         right_plaque.status_badge = status_badge
-        divider = _divider(color=GOLD, height=2.92, orientation="v", stroke_width=1.4, opacity=0.85)
+        divider = _divider(color=GOLD, height=1.90, orientation="v", stroke_width=1.4, opacity=0.85)
         left_plaque = _build_endbridge_left_panel()
 
-        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.50, aligned_edge=ORIGIN)
-        main_band.next_to(promise_main, DOWN, buff=0.32)
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.44, aligned_edge=ORIGIN)
+        main_band.next_to(promise_main, DOWN, buff=0.18)
         main_band.align_to([5.58, 0, 0], RIGHT)
-        if main_band.get_bottom()[1] < -0.92:
-            main_band.next_to([main_band.get_center()[0], -0.92, 0], UP, buff=0)
+        avail_h = float(promise_main.get_bottom()[1]) - 0.18 - self.MIDDLE_BAND_BOTTOM_Y
+        if avail_h > 0.2 and main_band.height > avail_h:
+            main_band.scale(avail_h / main_band.height)
+            main_band.next_to(promise_main, DOWN, buff=0.18)
+            main_band.align_to([5.58, 0, 0], RIGHT)
+        if main_band.get_bottom()[1] < self.MIDDLE_BAND_BOTTOM_Y:
+            main_band.next_to([main_band.get_center()[0], self.MIDDLE_BAND_BOTTOM_Y, 0], UP, buff=0)
         clamp_safe(main_band)
 
         foreground = [promise_main, right_plaque, divider, left_plaque]

@@ -724,7 +724,7 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch,
     _plate, foreground = end_scene.build()
     for mob in foreground:
         x0, x1, y0, y1 = float(mob.get_left()[0]), float(mob.get_right()[0]), float(mob.get_bottom()[1]), float(mob.get_top()[1])
-        for z_name, z_info in shots14.YOUTUBE_ENDSCREEN_SAFE_ZONES.items():
+        for z_name, z_info in {**shots14.TOP_CAPTION_SAFE_ZONE, **shots14.YOUTUBE_ENDSCREEN_SAFE_ZONES}.items():
             zx0, zx1, zy0, zy1 = z_info["scene"]
             assert not (x0 < zx1 and x1 > zx0 and y0 < zy1 and y1 > zy0), f"S124EndBridge overlaps {z_name!r}"
 
@@ -839,6 +839,40 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
                     assert float(sz_kw.value.value) >= 38.0
     s124_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S124EndBridge")
     assert s124_node is not None and "smartphone_mockup" in repo_ast_cache.call_names(s124_node)
+    # S124EndBridge 3-band geometry contract: top caption band (y=[2.00, 3.20]) & bottom end-screen zones strictly clear
+    shots14_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots14_tests.py")
+    top_zone_val = next(
+        (
+            ast.literal_eval(n.value)
+            for n in shots14_tree.body
+            if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "TOP_CAPTION_SAFE_ZONE" for t in n.targets)
+        ),
+        None,
+    )
+    end_zones_val = next(
+        (
+            ast.literal_eval(n.value)
+            for n in shots14_tree.body
+            if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "YOUTUBE_ENDSCREEN_SAFE_ZONES" for t in n.targets)
+        ),
+        None,
+    )
+    assert isinstance(top_zone_val, dict) and "top_caption_band" in top_zone_val
+    assert top_zone_val["top_caption_band"]["normalized"] == (0.10, 0.10, 0.90, 0.25)
+    top_zy0 = float(top_zone_val["top_caption_band"]["scene"][2])
+    end_zy1_max = max(float(z["scene"][3]) for z in end_zones_val.values())
+    s124_attrs = {
+        t.id: ast.literal_eval(n.value)
+        for n in s124_node.body
+        if isinstance(n, ast.Assign)
+        for t in n.targets
+        if isinstance(t, ast.Name) and t.id in {"MIDDLE_BAND_TOP_Y", "MIDDLE_BAND_BOTTOM_Y"}
+    }
+    assert s124_attrs["MIDDLE_BAND_TOP_Y"] < top_zy0, f"Middle band top {s124_attrs['MIDDLE_BAND_TOP_Y']} overlaps top caption band {top_zy0}"
+    assert s124_attrs["MIDDLE_BAND_BOTTOM_Y"] > end_zy1_max, f"Middle band bottom {s124_attrs['MIDDLE_BAND_BOTTOM_Y']} overlaps end-screen {end_zy1_max}"
+    assert "to_edge" not in repo_ast_cache.call_names(s124_node)
 
 
 @pytest.mark.parametrize(

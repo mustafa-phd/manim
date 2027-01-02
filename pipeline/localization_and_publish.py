@@ -72,6 +72,7 @@ from pipeline.episode import (
     DIST_DIR,
     EPISODE_SLUG_RE,
     REPO_ROOT,
+    derive_end_screen_window_seconds,
     load_episode_config,
     load_episode_plugin,
     parse_chapters_from_markdown,
@@ -1420,30 +1421,31 @@ def compute_end_screen_window_seconds(
     shot_cuts: Sequence[float] | None,
     total_duration_s: float | None,
     *,
-    default_window: int = 20,
+    default_window: int | None = None,
 ) -> int:
     """Compute YouTube end-screen window (5..20s) that fits strictly inside the closing shot."""
     if shot_cuts and total_duration_s is not None and total_duration_s > 0.0:
         prev_cuts = [float(c) for c in shot_cuts if float(c) < total_duration_s - 1e-6]
         if prev_cuts:
             closing_dur = total_duration_s - max(prev_cuts)
-            window = min(20, int(math.floor(closing_dur)))
-            if 5 <= window <= 20:
-                return window
-    return default_window
+            return derive_end_screen_window_seconds(closing_dur)
+    if default_window is not None:
+        return default_window
+    return derive_end_screen_window_seconds(total_duration_s)
 
 
 def _resolve_episode_shot_cuts_optional(
     episode_slug: str,
     *,
     repo_root: Path | None = None,
+    total_duration_s: float | None = None,
 ) -> list[float] | None:
     """Best-effort deterministic shot-cut extraction when episode chapter drivers exist."""
     root = repo_root or REPO_ROOT
     if not (root / "videos" / episode_slug / "chapters").is_dir():
         return None
     try:
-        return extract_episode_shot_cuts(episode_slug, repo_root=root) or None
+        return extract_episode_shot_cuts(episode_slug, repo_root=root, total_duration_s=total_duration_s) or None
     except Exception:
         return None
 
@@ -1457,9 +1459,17 @@ def _compute_end_screen_bounds(
 ) -> tuple[int, float | None]:
     """Return (window_seconds_before_end, end_screen_start_s) for the compiled caption track."""
     total_dur_s = _canonical_captions.parse_ttml_clock_seconds(cues[-1].end_vtt)
-    eff_cuts = shot_cuts if shot_cuts is not None else _resolve_episode_shot_cuts_optional(episode_slug, repo_root=repo_root)
+    eff_cuts = (
+        shot_cuts
+        if shot_cuts is not None
+        else _resolve_episode_shot_cuts_optional(
+            episode_slug,
+            repo_root=repo_root,
+            total_duration_s=total_dur_s,
+        )
+    )
     win = compute_end_screen_window_seconds(eff_cuts, total_dur_s)
-    return win, (total_dur_s - float(win)) if total_dur_s > win else None
+    return win, (round(total_dur_s - float(win), 3) if total_dur_s > win else None)
 
 
 def compile_ar_captions_from_script(

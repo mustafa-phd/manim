@@ -308,6 +308,63 @@ def _resolve_chapter_timeline_offsets(
     return offsets
 
 
+_BIDI_AND_DIACRITIC_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u064b-\u065f\u0670]")
+_SRT_RANGE_RE = re.compile(
+    r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
+)
+
+
+def _normalize_cue_phrase(text: str) -> str:
+    """Strip BiDi control marks and Arabic diacritics and collapse whitespace for cue matching."""
+    return " ".join(_BIDI_AND_DIACRITIC_RE.sub("", text).split())
+
+
+def _resolve_closing_shot_cut_from_captions(
+    ep_dir: Path,
+    closing_phrase: str,
+    t0: float,
+    t1: float,
+) -> tuple[float | None, float | None]:
+    """Match the closing shot's first spoken cue phrase against ``captions/captions.ar.srt``.
+
+    Returns ``(matched_start_s, track_end_s)`` where ``matched_start_s`` is anchored to the
+    exact spoken cue start inside the closing chapter (e.g. ``1763.086`` for ``s124.end_bridge``).
+    """
+    norm_phrase = _normalize_cue_phrase(closing_phrase)
+    srt_path = ep_dir / "captions" / "captions.ar.srt"
+    if not norm_phrase or not srt_path.is_file():
+        return None, None
+    try:
+        raw = srt_path.read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+
+    cues: list[tuple[float, float, str]] = []
+    for block in re.split(r"\r?\n\s*\r?\n", raw.strip()):
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if len(lines) < 2:
+            continue
+        ts_idx = 1 if _SRT_RANGE_RE.match(lines[1]) else (0 if _SRT_RANGE_RE.match(lines[0]) else -1)
+        if ts_idx < 0:
+            continue
+        m = _SRT_RANGE_RE.match(lines[ts_idx])
+        if not m:
+            continue
+        start_s = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / 1000.0
+        end_s = int(m.group(5)) * 3600 + int(m.group(6)) * 60 + int(m.group(7)) + int(m.group(8)) / 1000.0
+        body = _normalize_cue_phrase(" ".join(lines[ts_idx + 1 :]))
+        cues.append((round(start_s, 3), round(end_s, 3), body))
+
+    if not cues:
+        return None, None
+    track_end_s = cues[-1][1]
+    effective_end = max(t1, track_end_s)
+    for start_s, _end_s, body in reversed(cues):
+        if norm_phrase in body and t0 + 1e-3 < start_s < effective_end - 1e-3:
+            return start_s, track_end_s
+    return None, track_end_s
+
+
 def extract_episode_shot_cuts(
     episode: str | Path | None = None,
     *,
@@ -322,8 +379,11 @@ def extract_episode_shot_cuts(
         return []
     bdir = resolve_episode_build_dir(episode, repo_root=root)
 
+    last_ch_num = ep_chapters[-1][0]
     chapter_plates: dict[int, list[float]] = {}
     chapter_local_max: dict[int, float] = {}
+    chapter_raw_max: dict[int, float] = {}
+    closing_shot_phrase = ""
     for ch_num, fname, cls_name, _title in ep_chapters:
         drv_path = (root / fname) if (root / fname).is_file() else (ep_dir / fname)
         plates: list[float] = []
@@ -331,13 +391,16 @@ def extract_episode_shot_cuts(
         for item in extract_chapter_word_cues(drv_path, ch_num=ch_num, class_name=cls_name):
             if not isinstance(item, (list, tuple)) or len(item) < 3:
                 continue
-            key, t_val = str(item[0]), float(item[2])
+            key, phrase, t_val = str(item[0]), str(item[1]), float(item[2])
             max_t = max(max_t, t_val)
             shot_id = key.split(":", 1)[0] if ":" in key else key.split(".", 1)[0]
             if (key.endswith(".plate") or (prev_shot_id and shot_id != prev_shot_id)) and t_val > 0.0:
                 plates.append(t_val)
+                if ch_num == last_ch_num:
+                    closing_shot_phrase = phrase
             prev_shot_id = shot_id
         chapter_plates[ch_num] = sorted(set(plates))
+        chapter_raw_max[ch_num] = max(max_t, 1.0)
         chapter_local_max[ch_num] = max(max_t + 2.0, 1.0)
 
     offsets = _resolve_chapter_timeline_offsets(ep_chapters, ep_dir, bdir, chapter_local_max, total_duration_s)
@@ -348,7 +411,23 @@ def extract_episode_shot_cuts(
             cuts.add(round(t0, 3))
         local_span, ch_dur = chapter_local_max.get(ch_num, 1.0), max(0.0, t1 - t0)
         ratio = (ch_dur / local_span) if (local_span > 0 and ch_dur > 0) else 1.0
-        for pt in chapter_plates.get(ch_num, ()):
+        pts = chapter_plates.get(ch_num, ())
+        for idx, pt in enumerate(pts):
+            is_closing_cut = ch_num == last_ch_num and idx == len(pts) - 1
+            if is_closing_cut:
+                anchored_t, srt_end_s = _resolve_closing_shot_cut_from_captions(
+                    ep_dir, closing_shot_phrase, t0, t1,
+                )
+                if anchored_t is not None:
+                    cuts.add(round(anchored_t, 3))
+                    continue
+                unpadded_span = chapter_raw_max.get(ch_num, 1.0)
+                unpadded_ratio = (ch_dur / unpadded_span) if (unpadded_span > 0 and ch_dur > 0) else 1.0
+                eff_end = max(t1, srt_end_s or 0.0)
+                g_t = t0 + pt * unpadded_ratio
+                if t0 + 1e-3 < g_t < eff_end - 1e-3:
+                    cuts.add(round(g_t, 3))
+                continue
             g_t = t0 + pt * ratio
             if t0 + 1e-3 < g_t < t1 - 1e-3:
                 cuts.add(round(g_t, 3))

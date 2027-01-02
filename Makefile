@@ -18,7 +18,7 @@ VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
 
 .PHONY: help setup new-episode assets assets-offline hydrate-assets captions validate-captions \
-        sfx align thumbnails brand-assets qc-brand preflight smoke export-clips audit-clips draft preview master finalize \
+        sfx align thumbnails brand-assets qc-brand preflight smoke export-clips audit-clips refresh-stale-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
         test test-audio lint compile qc clean
@@ -32,8 +32,8 @@ help:
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
 	@echo "  hydrate-assets    Hydrate and SHA-256 verify all manifest plates into assets/real/"
-	@echo "  captions          Compile canonical bilingual AR+EN SRT/WebVTT/TTML 1.0 captions (SDH + <=42 CPL, <=20 CPS) into videos/<episode>/captions/"
-	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
+	@echo "  captions          Compile canonical bilingual AR+EN SRT/WebVTT/TTML 1.0 captions (SDH + <=42 CPL, <=17 CPS) into videos/<episode>/captions/"
+	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt,ttml} (<=42 CPL, <=17 CPS + episode shot cuts)"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Render strict two-cover thumbnails (youtube_4k.png + facebook_1080p.png only) into videos/<episode>/thumbnails/"
@@ -42,6 +42,7 @@ help:
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
 	@echo "  audit-clips       Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
+	@echo "  refresh-stale-clips Audit HD clips and re-export only stale shots reported by pipeline.qc_local --audit-clips"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"
@@ -97,12 +98,12 @@ captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.ttml --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.ttml --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.srt --max-cpl 42 --max-cps 17 $(if $(EPISODE),--episode $(EPISODE),)
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.vtt --max-cpl 42 --max-cps 17 $(if $(EPISODE),--episode $(EPISODE),)
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.ttml --max-cpl 42 --max-cps 17 $(if $(EPISODE),--episode $(EPISODE),)
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.srt --max-cpl 42 --max-cps 17 --no-rtl-marks $(if $(EPISODE),--episode $(EPISODE),)
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.vtt --max-cpl 42 --max-cps 17 --no-rtl-marks $(if $(EPISODE),--episode $(EPISODE),)
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.ttml --max-cpl 42 --max-cps 17 --no-rtl-marks $(if $(EPISODE),--episode $(EPISODE),)
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
@@ -136,6 +137,21 @@ audit-clips:
 	$(PYTHON) pipeline/qc_local.py --audit-clips \
 		$(if $(EPISODE),--episode $(EPISODE),) \
 		$(if $(REQUIRE_FULL_COVERAGE),--require-full-clips-coverage,)
+
+refresh-stale-clips:
+	@AUDIT_OUT="$$($(PYTHON) -m pipeline.qc_local --audit-clips $(if $(EPISODE),--episode $(EPISODE),) 2>&1 || true)"; \
+	printf '%s\n' "$$AUDIT_OUT"; \
+	STALE_SHOTS="$$(printf '%s\n' "$$AUDIT_OUT" | $(PYTHON) -c 'import re, sys; seen=[]; [seen.append(m) for m in re.findall(r"re-render with --shots\s+([A-Za-z0-9_]+)", sys.stdin.read()) if m not in seen]; print(",".join(seen))')"; \
+	if [ -n "$$STALE_SHOTS" ]; then \
+		echo "Refreshing stale clips: $$STALE_SHOTS"; \
+		$(PYTHON) pipeline/build_video.py --export-clips \
+			$(if $(EPISODE),--episode $(EPISODE),) \
+			--shots "$$STALE_SHOTS" \
+			$(if $(WORKERS),--workers $(WORKERS),) \
+			$(if $(DRY_RUN),--dry-run,); \
+	else \
+		echo "No stale clips reported."; \
+	fi
 
 draft:
 	$(PYTHON) pipeline/build_video.py --draft $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)

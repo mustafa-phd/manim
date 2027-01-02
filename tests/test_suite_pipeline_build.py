@@ -358,7 +358,7 @@ def test_profile_aliases_and_single_pass_finalize_profile(tmp_path: Path, monkey
     assert calls == ["export:youtube:final_yt.mp4"]
 
 
-def test_unified_episode_scaffolder_drivers_captions_hygiene_and_title_guards(tmp_path: Path):
+def test_unified_episode_scaffolder_drivers_captions_hygiene_and_title_guards(tmp_path: Path, repo_ast_cache):
     from pipeline import localization_and_publish as lp
 
     dest = episode.scaffold_project("ep99-test", title="حلقة اختبارية", in_videos=True, repo_root=tmp_path)
@@ -421,7 +421,7 @@ def test_unified_episode_scaffolder_drivers_captions_hygiene_and_title_guards(tm
                 "--max-cpl",
                 "42",
                 "--max-cps",
-                "20",
+                "17",
                 *extra_flags,
             ],
             capture_output=True,
@@ -431,6 +431,25 @@ def test_unified_episode_scaffolder_drivers_captions_hygiene_and_title_guards(tm
         assert proc.returncode == 0, f"{rel_cap} failed captions.py --validate: {proc.stdout}\n{proc.stderr}"
     cadence_data = json.loads((dest / "analytics_cadence.json").read_text(encoding="utf-8"))
     assert "shorts_to_long_funnel" not in cadence_data and "vertical_shorts" not in cadence_data["publishing_cadence"]
+    ep_json_data = json.loads((dest / "episode.json").read_text(encoding="utf-8"))
+    assert "legacy_end_of_shot_deserts" not in ep_json_data
+    manifest_data = json.loads((dest / "localization_manifest.json").read_text(encoding="utf-8"))
+    yt_end_cadence = cadence_data["private_upload_8k60_checklist"]["youtube_end_screen"]
+    yt_end_manifest = manifest_data["youtube_end_screen"]
+    expected_win = episode.derive_end_screen_window_seconds(4.0)
+    assert yt_end_cadence["window_seconds_before_end"] == expected_win == 5
+    assert yt_end_manifest["window_seconds_before_end"] == expected_win == 5
+    end_step_desc = next(
+        s["description"]
+        for s in cadence_data["private_upload_8k60_checklist"]["required_steps"]
+        if s.get("step_id") == "configure_youtube_end_screen"
+    )
+    assert "final 15-20s" not in end_step_desc and f"final {expected_win}s" in end_step_desc
+    media_paths = {item["path"] for item in repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")}
+    assert episode.DEFAULT_STARTER_BG_PHOTO in media_paths
+    drivers_src = (dest / "chapters" / "drivers.py").read_text(encoding="utf-8")
+    assert "self.lint_frame()" in drivers_src and "Rotate(" in drivers_src
+    assert "attach_fg_float(" in drivers_src and "attach_fg_pulse(" in drivers_src
     for fpath in sorted(dest.rglob("*")):
         if not fpath.is_file() or "__pycache__" in fpath.parts or fpath.suffix == ".pyc":
             continue
@@ -3061,8 +3080,8 @@ def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Pa
         en_ttml_path=None,
     )
     assert "STALE_EN_TTML" not in en_ttml.read_text(encoding="utf-8") and "<tt " in en_ttml.read_text(encoding="utf-8")
-    assert captions.validate_file(out_ar_ttml, max_cpl=42, max_cps=20.0)[1] == []
-    assert captions.validate_file(en_ttml, max_cpl=42, max_cps=20.0, require_rtl_marks=False)[1] == []
+    assert captions.validate_file(out_ar_ttml, max_cpl=42, max_cps=17.0)[1] == []
+    assert captions.validate_file(en_ttml, max_cpl=42, max_cps=17.0, require_rtl_marks=False)[1] == []
     bad_ttml = cap_dir / "bad.ttml"
     bad_ttml.write_text('<!DOCTYPE tt [<!ENTITY x "y">]><tt xmlns="http://www.w3.org/ns/ttml"/>', encoding="utf-8")
     assert captions.validate_file(bad_ttml)[1] != []
@@ -7938,7 +7957,7 @@ def test_verify_master_flash_parity_and_package_delivery_qc_status(
     assert manifest["qc_status"] == "PASS" and manifest["qc_findings"] == []
 
 
-def test_captions_shot_cuts_post_snap_guards_and_cli_cases_a_to_d(tmp_path: Path):
+def test_captions_shot_cuts_post_snap_guards_and_cli_cases_a_to_d(tmp_path: Path, monkeypatch, repo_ast_cache):
     """Cases A-D: post-snap guard preserves min_dur/max_cps/gap, validate flags crossings, CLI & extractor work."""
     from pipeline import build_video as bv, captions as cap_mod, qc_local
 
@@ -7989,6 +8008,40 @@ def test_captions_shot_cuts_post_snap_guards_and_cli_cases_a_to_d(tmp_path: Path
     assert cap_mod.parse_shot_cuts_arg("1.5, 4.2") == [1.5, 4.2]
     ep_cuts = bv.extract_episode_shot_cuts("iraq-digital-govt")
     assert len(ep_cuts) >= 50 and ep_cuts == sorted(set(ep_cuts)) and ep_cuts[0] > 0.0
+    assert ep_cuts[-1] == 1763.086
+    # CLI --episode auto-loads episode shot cuts when --shot-cuts is omitted, honors explicit --shot-cuts first,
+    # and treats empty shot-cut lists as None
+    ok_srt = tmp_path / "ok.ar.srt"
+    cap_mod.write_srt(
+        [{"start": 0.0, "end": 2.5, "lines": [cap_mod.apply_rtl_marks("نص قصير صالح")]}],
+        ok_srt,
+    )
+    ar_live_srt = str(EPISODE_DIR / "captions" / "captions.ar.srt")
+    with pytest.raises(SystemExit) as exc_live:
+        cap_mod.main(["--validate", ar_live_srt, "--max-cps", "17", "--episode", "iraq-digital-govt"])
+    assert exc_live.value.code == 0
+    monkeypatch.setattr("pipeline.shot_discovery.extract_episode_shot_cuts", lambda *_a, **_k: [])
+    for cli_args, exp_code in (
+        (["--validate", str(ok_srt), "--max-cps", "17", "--episode", "empty-ep"], 0),
+        (["--validate", str(srt_p), "--max-cps", "17", "--shot-cuts", "1.0", "--episode", "empty-ep"], 1),
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            cap_mod.main(cli_args)
+        assert exc_info.value.code == exp_code
+    # Makefile validate-captions enforces <=17 CPS + --episode on all 6 tracks and includes refresh-stale-clips
+    mk_text = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
+    assert "--max-cps 20" not in mk_text and "<=17 CPS" in mk_text and "ttml" in mk_text
+    vc_block = mk_text.split("validate-captions:", 1)[1].split("\nsfx:", 1)[0]
+    vc_lines = [ln.strip() for ln in vc_block.splitlines() if "pipeline/captions.py --validate" in ln]
+    assert len(vc_lines) == 6
+    assert all("--max-cps 17" in ln and "--episode $(EPISODE)" in ln for ln in vc_lines)
+    assert "refresh-stale-clips:" in mk_text
+    rsc_block = mk_text.split("refresh-stale-clips:", 1)[1].split("\ndraft:", 1)[0]
+    assert (
+        "pipeline.qc_local --audit-clips" in rsc_block
+        and "pipeline/build_video.py --export-clips" in rsc_block
+        and "--shots" in rsc_block
+    )
 
 
 def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tmp_path: Path, repo_ast_cache):
@@ -8307,27 +8360,42 @@ def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: 
     ar_s, ar_v, count, _ = build_video.generate_captions(
         script_path=EPISODE_DIR / "script-round36.txt", out_dir=scratch, episode="iraq-digital-govt"
     )
-    assert ar_s.is_file() and ar_v.is_file() and count == 518
+    assert ar_s.is_file() and ar_v.is_file() and count == 517
 
 
 def test_end_screen_window_top_region_captions_and_cadence_gates(tmp_path: Path, repo_ast_cache):
-    """End-screen window alignment (11s <= S124EndBridge), top-region WebVTT/TTML cues with RTL isolates, and
-    manifest/cadence gates.
+    """End-screen window alignment (9s <= S124EndBridge cue-anchored at 1763.086s), top-region WebVTT/TTML cues
+    with RTL isolates (closing prior cue ending 1763.002s in bottomRegion, closing bridge cues in topRegion),
+    and manifest/cadence gates.
     """
     from pipeline import captions as cap_mod, localization_and_publish as lap
 
     cuts = build_video.extract_episode_shot_cuts("iraq-digital-govt")
+    assert cuts[-1] == 1763.086
     end_s = cap_mod.parse_subtitle_end_seconds(EPISODE_DIR / "captions" / "captions.ar.srt")
-    assert lap.compute_end_screen_window_seconds(cuts, end_s) == 11
+    assert lap.compute_end_screen_window_seconds(cuts, end_s) == 9
     manifest = repo_ast_cache.get_json(EPISODE_DIR / "localization_manifest.json")
     cadence = repo_ast_cache.get_json(EPISODE_DIR / "analytics_cadence.json")
-    assert manifest["youtube_end_screen"]["window_seconds_before_end"] == 11
+    assert manifest["youtube_end_screen"]["window_seconds_before_end"] == 9
     yt_chk = cadence["private_upload_8k60_checklist"]
     assert (
-        yt_chk["youtube_end_screen"]["window_seconds_before_end"] == 11
+        yt_chk["youtube_end_screen"]["window_seconds_before_end"] == 9
         and yt_chk["synthetic_media_disclosure"]["containsSyntheticMedia"] is True
     )
     assert any(s.get("step_id") == "configure_youtube_end_screen" for s in yt_chk["required_steps"])
+    # Committed VTT & TTML tracks keep prior cue (end=1763.002s) in bottomRegion and route closing cues to topRegion
+    for vtt_name in ("captions.ar.vtt", "captions.en.vtt"):
+        vtt_committed = repo_ast_cache.get_text(EPISODE_DIR / "captions" / vtt_name)
+        assert "--> 00:29:23.002 line:90%,end" in vtt_committed
+        assert "00:29:23.086 --> 00:29:27.617 line:10%,start" in vtt_committed
+        assert "00:29:27.701 --> 00:29:31.938 line:10%,start" in vtt_committed
+        assert "00:29:32.022 --> 00:29:33.023 line:10%,start" in vtt_committed
+    for ttml_name in ("captions.ar.ttml", "captions.en.ttml"):
+        ttml_committed = repo_ast_cache.get_text(EPISODE_DIR / "captions" / ttml_name)
+        assert 'end="00:29:23.002" style="defaultStyle">' in ttml_committed
+        assert '<p begin="00:29:23.086" end="00:29:27.617" region="topRegion"' in ttml_committed
+        assert '<p begin="00:29:27.701" end="00:29:31.938" region="topRegion"' in ttml_committed
+        assert '<p begin="00:29:32.022" end="00:29:33.023" region="topRegion"' in ttml_committed
     # Top-region WebVTT & TTML placement preserves RTL BiDi isolates and leaves earlier cues in bottomRegion
     sub_cues = [
         cap_mod.SubtitleCue(1, "00:00:01,000", "00:00:05,000", "مقدمة"),
