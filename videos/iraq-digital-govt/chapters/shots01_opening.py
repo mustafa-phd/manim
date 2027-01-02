@@ -65,9 +65,10 @@ CH01_IRAQ_GAUGE_LABEL = "العراق"
 from components import ShotScene
 from components.arabic import pop_in
 from components.badges import build_inline_metric_unit
-from components.cards import editorial_list, layout_portrait_shot
-from components.charts import animate_speedometer_gauge, rtl_bar_track
+from components.cards import bank_card_mockup, editorial_list, layout_portrait_shot
+from components.charts import GaugeSpec, animate_speedometer_gauge, rtl_bar_track
 from components.layout import divider, reveal_text, scaled_ar_label
+from components.three_d import server_rack
 from components.shot_helpers import (
     ChapterPlateEngine,
     attach_fg_float,
@@ -143,8 +144,6 @@ def ch01_ministry_emblem(height: float = 4.45):
             color=C.GOLD_LIGHT,
             max_width=inner_w,
             alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
             weight="Bold",
         )
         line2 = ar_title(
@@ -153,8 +152,6 @@ def ch01_ministry_emblem(height: float = 4.45):
             color=C.CREAM,
             max_width=inner_w,
             alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
             weight="Bold",
         )
         title_grp = centered_stack(line1, line2, buff=max(0.06, base_h * 0.022))
@@ -686,82 +683,31 @@ def _ch01_s08_visual_non_oil_chart():
 
 
 def _ch01_s08_visual_contactless_card():
-    from manim import DOWN, LEFT, PI, RIGHT, UP, Arc, Circle, Rectangle, RoundedRectangle, VGroup
-    from components.layout import divider
-    from components.tokens import ui_color as _ui_color
-    from components.badges import CORAL
+    from manim import DOWN, PI, RIGHT, Arc, Group, Rectangle, VGroup
 
-    gold_c, gold_hi, coral_c = _ui_color(GOLD, C.BG), C.GOLD_LIGHT, _ui_color(CORAL, C.BG)
-    card = RoundedRectangle(
-        width=1.78, height=1.12, corner_radius=0.10,
-        fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.2,
+    card_grp = bank_card_mockup(
+        width=1.78, accent=GOLD, card_color=C.SURFACE_DEEP, show_chip=True, show_contactless=True,
     )
-    sheen = divider(color=gold_hi, width=1.52, stroke_width=1.2, opacity=0.85).next_to(card.get_top(), DOWN, buff=0.13).match_x(card)
-    chip_body = RoundedRectangle(
-        width=0.33, height=0.23, corner_radius=0.035,
-        fill_color=gold_c, fill_opacity=0.95, stroke_color=gold_hi, stroke_width=1.0,
-    )
-    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.92, bg=gold_c).match_x(chip_body).match_y(chip_body)
-    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.92, bg=gold_c).match_x(chip_body).match_y(chip_body)
-    chip = VGroup(chip_body, chip_h, chip_v).next_to(sheen, DOWN, buff=0.13).align_to(sheen, LEFT)
-
-    num_groups = VGroup(
-        *[RoundedRectangle(width=0.30, height=0.052, corner_radius=0.025, fill_color=C.CREAM,
-                           fill_opacity=0.90 if i == 3 else 0.82, stroke_width=0) for i in range(4)]
-    ).arrange(RIGHT, buff=0.08).next_to(chip, DOWN, buff=0.15).match_x(card)
-
-    holder_line = RoundedRectangle(width=0.66, height=0.042, corner_radius=0.02, fill_color=gold_hi, fill_opacity=0.88, stroke_width=0)
-    ring_l = Circle(radius=0.082, fill_color=coral_c, fill_opacity=0.86, stroke_width=0)
-    ring_r = Circle(radius=0.082, fill_color=gold_c, fill_opacity=0.86, stroke_width=0).next_to(ring_l, RIGHT, buff=-0.062)
-    bottom_row = VGroup(holder_line, VGroup(ring_l, ring_r)).arrange(RIGHT, buff=0.48).next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
-    card_grp = VGroup(card, sheen, chip, num_groups, bottom_row)
-
     nfc_waves = VGroup(
-        Arc(radius=0.15, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
-        Arc(radius=0.27, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.2, stroke_opacity=0.90),
-        Arc(radius=0.39, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=1.8, stroke_opacity=0.84),
+        Arc(radius=0.15, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=C.GOLD_LIGHT, stroke_width=2.8, stroke_opacity=0.96),
+        Arc(radius=0.27, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=C.GOLD_LIGHT, stroke_width=2.2, stroke_opacity=0.90),
+        Arc(radius=0.39, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=C.GOLD_LIGHT, stroke_width=1.8, stroke_opacity=0.84),
     ).next_to(card_grp, RIGHT, buff=0.09).match_y(card_grp)
 
-    card_unit = VGroup(card_grp, nfc_waves)
+    card_unit = Group(card_grp, nfc_waves)
     guide = Rectangle(width=float(card_unit.width), height=1.36, fill_opacity=0.0, stroke_opacity=0.0)
     card_unit.align_to(guide, DOWN).match_x(guide)
-    vis = VGroup(guide, card_unit)
+    vis = Group(guide, card_unit)
     vis.glow_target = nfc_waves
     return vis
 
 
 def _ch01_s08_visual_sovereign_cloud():
     import numpy as np
-    from manim import DOWN, LEFT, RIGHT, UP, Dot, RoundedRectangle, VGroup, VMobject
-    from components.layout import divider
-    from components.tokens import ui_color as _ui_color
-    from components.badges import SKY
+    from manim import RIGHT, UP, VGroup, VMobject
 
-    sky_c, sky_hi, teal_c = _ui_color(SKY, C.BG), C.SKY_TINT, _ui_color(TEAL, C.BG)
-    blades = VGroup()
-    led_groups = VGroup()
-    for idx in range(3):
-        blade = RoundedRectangle(
-            width=1.94, height=0.23, corner_radius=0.04,
-            fill_opacity=0.0, stroke_color=sky_c, stroke_width=2.0, stroke_opacity=0.94,
-        )
-        leds = VGroup(
-            Dot(radius=0.030, color=sky_hi if idx != 2 else teal_c, fill_opacity=0.98),
-            Dot(radius=0.030, color=sky_c, fill_opacity=0.94),
-            Dot(radius=0.028, color=C.GOLD_LIGHT if idx == 0 else sky_c, fill_opacity=0.92),
-        ).arrange(RIGHT, buff=0.075).next_to(blade.get_left(), RIGHT, buff=0.14).match_y(blade)
-        led_groups.add(leds)
-        slots = VGroup(
-            RoundedRectangle(width=0.62, height=0.036, corner_radius=0.015, fill_color=sky_hi, fill_opacity=0.86, stroke_width=0),
-            RoundedRectangle(width=0.28, height=0.036, corner_radius=0.015, fill_color=sky_c, fill_opacity=0.84, stroke_width=0),
-        ).arrange(RIGHT, buff=0.08).next_to(blade.get_right(), LEFT, buff=0.14).match_y(blade)
-        blades.add(VGroup(blade, leds, slots))
-    blades.arrange(DOWN, buff=0.075)
-
-    rail_h = float(blades.height) + 0.04
-    rail_l = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.85).next_to(blades, LEFT, buff=0.07).match_y(blades)
-    rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.85).next_to(blades, RIGHT, buff=0.07).match_y(blades)
-    rack = VGroup(rail_l, blades, rail_r)
+    sky_hi = C.SKY_TINT
+    rack = server_rack(width=1.94, accent=SKY, blade_count=3, mode="2d")
 
     canopy = VMobject(fill_opacity=0.0, stroke_color=sky_hi, stroke_width=2.4)
     canopy.start_new_path(np.array([-0.60, 0.0, 0.0]))
@@ -769,15 +715,15 @@ def _ch01_s08_visual_sovereign_cloud():
     canopy.add_cubic_bezier_curve_to(np.array([-0.24, 0.50, 0.0]), np.array([0.24, 0.50, 0.0]), np.array([0.34, 0.25, 0.0]))
     canopy.add_cubic_bezier_curve_to(np.array([0.68, 0.28, 0.0]), np.array([0.74, 0.02, 0.0]), np.array([0.60, 0.0, 0.0]))
     canopy.add_line_to(np.array([-0.60, 0.0, 0.0]))
-    canopy.next_to(blades, UP, buff=0.14).match_x(blades)
+    canopy.next_to(rack, UP, buff=0.14).match_x(rack)
 
     uplinks = VGroup(
         divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.85),
         divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.85),
-    ).arrange(RIGHT, buff=0.34).next_to(blades, UP, buff=0.0).match_x(blades)
+    ).arrange(RIGHT, buff=0.34).next_to(rack, UP, buff=0.0).match_x(rack)
 
     vis = VGroup(rack, uplinks, canopy)
-    vis.glow_target = VGroup(canopy, led_groups)
+    vis.glow_target = VGroup(canopy, rack.leds)
     return vis
 
 
@@ -803,7 +749,7 @@ def ch01_build_four_goals_colonnade(grid, hdr):
         top_row = rtl_row(num, rule, buff=0.18)
         ttl = scaled_ar_label(ttl_s, size=38, color=ttl_col, max_width=col_w, bg=C.BG, weight=BOLD)
         sub = scaled_ar_label(sub_s, size=26, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
-        block = rtl_stack(top_row, ttl, sub, buff=0.16, aligned_edge=RIGHT)
+        block = rtl_stack(top_row, ttl, sub, buff=0.16)
         block.num, block.rule, block.ttl, block.sub = num, rule, ttl, sub
         headers.append(block)
         visuals.append(vis_fn())
@@ -899,7 +845,7 @@ class S01Hook(ShotScene):
             check_stroke=True,
         )
         pb_r_fill = RoundedRectangle(width=pb_half_w * 0.82, height=0.10, corner_radius=0.05, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(pb_r_track, LEFT)
-        pb_r_grp = rtl_stack(pb_r_lbl, VGroup(pb_r_track, pb_r_fill), buff=0.10, aligned_edge=RIGHT)
+        pb_r_grp = rtl_stack(pb_r_lbl, VGroup(pb_r_track, pb_r_fill), buff=0.10)
         pb_fulcrum = divider(color=GOLD, width=0.06, height=0.34, orientation="v", style="bar", opacity=1.0)
         pb_l_lbl = scaled_ar_label("العائد الاقتصادي", size=24, color=C.GOLD_LIGHT, max_width=pb_half_w, weight=NORMAL)
         pb_l_track = tag_ui_contrast(
@@ -907,7 +853,7 @@ class S01Hook(ShotScene):
             check_stroke=True,
         )
         pb_l_fill = RoundedRectangle(width=pb_half_w * 0.78, height=0.10, corner_radius=0.05, fill_color=GREEN, fill_opacity=0.94, stroke_width=0).align_to(pb_l_track, RIGHT)
-        pb_l_grp = rtl_stack(pb_l_lbl, VGroup(pb_l_track, pb_l_fill), buff=0.10, aligned_edge=RIGHT)
+        pb_l_grp = rtl_stack(pb_l_lbl, VGroup(pb_l_track, pb_l_fill), buff=0.10)
         progress_bar = VGroup(pb_l_grp, pb_fulcrum, pb_r_grp).arrange(RIGHT, buff=0.10, aligned_edge=DOWN)
         progress_bar.right_label, progress_bar.right_track, progress_bar.right_fill = pb_r_lbl, pb_r_track, pb_r_fill
         progress_bar.left_label, progress_bar.left_track, progress_bar.left_fill = pb_l_lbl, pb_l_track, pb_l_fill
@@ -1014,7 +960,7 @@ class S02NoLaw(ShotScene):
         gap_left = scaled_ar_label("بلا كلفة معلنة", size=30, color=C.GOLD_LIGHT, max_width=3.60, bg=C.BG, weight=NORMAL)
         gaps_row = VGroup(gap_left, v_sep, gap_right).arrange(RIGHT, buff=0.28)
 
-        metrics_col = rtl_stack(primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row, buff=0.22, aligned_edge=RIGHT)
+        metrics_col = rtl_stack(primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row, buff=0.22)
         legal_diagram = ch01_decree_vs_law_diagram()
         split = grid.split(
             legal_diagram,
@@ -1076,7 +1022,7 @@ class S03ExpansionCost(ShotScene):
         col_w = 7.15
         speaker_name = scaled_ar_label("هيام الياسري", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("نائبة ووزيرة اتصالات سابقة", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
-        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10)
         points = editorial_list(
             [(s, CORAL) for s in (
                 "تأسيس أقسام ومناصب إدارية جديدة",
@@ -1098,7 +1044,7 @@ class S03ExpansionCost(ShotScene):
         cost_visual.meter_return_fill = raw_cost.meter_return_fill
         cost_visual.meter_pivot = raw_cost.meter_pivot
 
-        secondary_block = rtl_stack(speaker_block, points, cost_visual, buff=0.30, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, points, cost_visual, buff=0.30)
         title_group, secondary_block = layout_portrait_shot(
             grid, portrait, main_title, secondary_block,
             accent=CORAL, portrait_gap=0.45, header_gap=0.22,
@@ -1153,7 +1099,7 @@ class S04SecondAfterOil(ShotScene):
         col_w = 7.15
         speaker_name = scaled_ar_label("محمد صاحب الدراجي", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("وزير الاقتصاد الرقمي", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
-        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10)
         tests_list = editorial_list(
             [(s, GOLD) for s in (
                 "مقارنة العائد المعلن بحجم الموازنة",
@@ -1175,7 +1121,7 @@ class S04SecondAfterOil(ShotScene):
         revenue_chart.trendline = raw_chart.trendline
         revenue_chart.trend_tip = raw_chart.trend_tip
 
-        secondary_block = rtl_stack(speaker_block, tests_list, revenue_chart, buff=0.30, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, tests_list, revenue_chart, buff=0.30)
         title_group, secondary_block = layout_portrait_shot(
             grid, portrait, main_title, secondary_block,
             accent=GOLD, portrait_gap=0.45, header_gap=0.22,
@@ -1231,16 +1177,21 @@ class S05Gtmi(ShotScene):
 
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE, label=CH01_IRAQ_GAUGE_LABEL, max_value=100.0,
-            value_text=f"{GTMI_IRAQ_SCORE:.2f}", is_percent=False, size="hero",
-            radius=2.05, arc_span_deg=210.0, color=GOLD,
-            value_size=74, value_weight=BOLD, label_size=SIZE.subhead, label_weight=NORMAL, label_buff=0.22,
+            value_text=f"{GTMI_IRAQ_SCORE:.2f}", is_percent=False, size="hero", color=GOLD,
+            spec=GaugeSpec(
+                radius=2.05, arc_span_deg=210.0,
+                value_size=74, value_weight=BOLD, label_size=SIZE.subhead, label_weight=NORMAL, label_buff=0.22,
+            ),
         )
-        neighbor_cfg = {
-            "label": None, "max_value": 100.0, "is_percent": False, "size": "compact",
-            "radius": 1.22, "arc_span_deg": 200.0, "value_size": 46, "value_weight": BOLD,
-        }
-        saudi_gauge = speedometer_gauge(GTMI_SAUDI_SCORE, value_text=GTMI_SAUDI_SCORE_AR, color=C.TEAL_LIGHT, **neighbor_cfg)
-        jordan_gauge = speedometer_gauge(GTMI_JORDAN_SCORE, value_text=GTMI_JORDAN_SCORE_AR, color=C.TEXT_LAVENDER, **neighbor_cfg)
+        neighbor_spec = GaugeSpec(radius=1.22, arc_span_deg=200.0, value_size=46, value_weight=BOLD)
+        saudi_gauge = speedometer_gauge(
+            GTMI_SAUDI_SCORE, label=None, max_value=100.0, is_percent=False, size="compact",
+            value_text=GTMI_SAUDI_SCORE_AR, color=C.TEAL_LIGHT, spec=neighbor_spec,
+        )
+        jordan_gauge = speedometer_gauge(
+            GTMI_JORDAN_SCORE, label=None, max_value=100.0, is_percent=False, size="compact",
+            value_text=GTMI_JORDAN_SCORE_AR, color=C.TEXT_LAVENDER, spec=neighbor_spec,
+        )
 
         peer_v_gap = max(0.32, (body_h - float(saudi_gauge.height) - float(jordan_gauge.height)) / 3.0)
         gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=peer_v_gap)
@@ -1305,7 +1256,7 @@ class S06Title(ShotScene):
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             size=52, color=C.CREAM, max_width=SAFE_CONTENT_WIDTH,
-            alignment="CENTER", max_lines=1, strict_single_line=True,
+            alignment="CENTER",
         )
         title_block = rtl_stack(eyebrow, horizon_rail, tagline, buff=0.20, aligned_edge=ORIGIN)
         title_block.next_to(arch, DOWN, buff=0.38).match_x(arch)
@@ -1383,23 +1334,23 @@ class S07NameShrink(ShotScene):
         charter = ch01_institutional_charter_3d()
 
         col_w = 6.95
-        parl_head = ar_title("تصويت البرلمان", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
+        parl_head = ar_title("تصويت البرلمان", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", weight=BOLD)
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
         parl_l1 = scaled_ar_label("الاقتصاد الرقمي والحوكمة", size=28, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
         parl_l2 = scaled_ar_label("والعلوم والتكنولوجيا", size=28, color=C.TEAL_LIGHT, max_width=col_w, bg=C.BG, weight=NORMAL)
-        parl_block = rtl_stack(parl_head, parl_rule, parl_l1, parl_l2, buff=0.20, aligned_edge=RIGHT)
+        parl_block = rtl_stack(parl_head, parl_rule, parl_l1, parl_l2, buff=0.20)
         parl_rail = Rectangle(width=0.085, height=float(parl_block.height), fill_color=_ui_color(TEAL, C.BG), fill_opacity=0.92, stroke_width=0)
         parl_col = rtl_row(parl_rail, parl_block, buff=0.22, aligned_edge=UP)
 
-        site_head = ar_title("الموقع الرسمي", size=SIZE.card_title, color=C.CREAM, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
+        site_head = ar_title("الموقع الرسمي", size=SIZE.card_title, color=C.CREAM, max_width=col_w, alignment="RIGHT", weight=BOLD)
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
         site_l1 = scaled_ar_label("وزارة الاقتصاد الرقمي", size=28, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
         site_l2 = scaled_ar_label("حذف «العلوم والتكنولوجيا» من الاسم", size=28, color=C.GOLD_LIGHT, max_width=col_w, bg=C.BG, weight=NORMAL)
-        site_block = rtl_stack(site_head, site_rule, site_l1, site_l2, buff=0.20, aligned_edge=RIGHT)
+        site_block = rtl_stack(site_head, site_rule, site_l1, site_l2, buff=0.20)
         site_rail = Rectangle(width=0.085, height=float(site_block.height), fill_color=_ui_color(CORAL, C.BG), fill_opacity=0.92, stroke_width=0)
         site_col = rtl_row(site_rail, site_block, buff=0.22, aligned_edge=UP)
 
-        left_col = rtl_stack(parl_col, site_col, buff=0.46, aligned_edge=RIGHT)
+        left_col = rtl_stack(parl_col, site_col, buff=0.46)
         split_page = grid.split(charter, left_col, buff=0.52, header_mob=hdr, gap=0.22, equalize_heights=False, enforce_hierarchy=False, align_y_target=charter)
         return plate, hdr, (charter, parl_col, parl_rule, site_col, site_rule, site_l2, split_page)
 

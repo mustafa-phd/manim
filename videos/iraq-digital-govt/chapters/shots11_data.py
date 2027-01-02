@@ -37,9 +37,11 @@ from chapters._helpers import (
     centered_stack as _centered_stack,
     fg_float,
     CH11_PLATES,
+    ar_line,
     ar_title,
     cine_linear_hud as cine,
     fg_float_pulse,
+    fg_pulse,
     framed_portrait_clean,
     iraq_pass_phone as _build_iraq_pass_phone,
     plinth_with_mob,
@@ -50,7 +52,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_body_line
-from components.badges import bignum, fit_arabic_text
+from components.badges import bignum
 from components.cards import (
     editorial_line as _editorial_line,
     editorial_list as _editorial_list,
@@ -201,14 +203,14 @@ class S88FearNotTransfer(ShotScene):
 
         # LEFT: Boxless editorial status hierarchy (no unlabeled decorative mini-meter strips)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT, weight="Bold")
-        sec_sub = ar_body_line("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
-        pt1 = rtl_stack(sec_title, sec_sub, buff=0.18, aligned_edge=RIGHT)
+        sec_sub = ar_body_line("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT")
+        pt1 = rtl_stack(sec_title, sec_sub, buff=0.18)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=C.CORAL_TINT, weight="Bold")
-        gen_sub = ar_body_line("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
-        pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
+        gen_sub = ar_body_line("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT")
+        pt2 = rtl_stack(gen_title, gen_sub, buff=0.18)
 
-        left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
+        left_stack = rtl_stack(pt1, pt2, buff=0.38)
         divider = _divider(color=GOLD, height=max(right_rig.height, left_stack.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(
             right_rig,
@@ -341,12 +343,12 @@ class S90OneRoofOneApp(ShotScene):
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=SIZE.main_title)
         phone, phone_rig, conduits, pkts, feed_stack = self._build_phone_and_feeds()
 
-        ip_lbl = ar_title("عراق باس", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=5.80, alignment="RIGHT", strict_single_line=True)
+        ip_lbl = ar_title("عراق باس", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=5.80, alignment="RIGHT")
         points = _editorial_list(
             [("هوية رقمية موحدة", TEAL), ("بيانات جغرافية وسيبرانية", SKY), ("تجميع يسبق القانون", CORAL)],
             max_width=6.20, size=SIZE.body, item_buff=0.46,
         )
-        left_col = rtl_stack(ip_lbl, points, buff=0.32, aligned_edge=RIGHT)
+        left_col = rtl_stack(ip_lbl, points, buff=0.32)
         body = rtl_row(phone_rig, feed_stack, left_col, buff=0.46)
         left_col.match_y(phone)
         for i in range(3):
@@ -354,7 +356,7 @@ class S90OneRoofOneApp(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         for i in range(3):
             feed_stack[i].match_y(points.rows[i])
-        _fg = [*fg_float(phone, freq=1.5), ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}), ("flow", conduits[0], {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.52}), ("flow", conduits[1], {"color": SKY, "count": 2, "radius": 0.055, "speed": 0.58}), ("flow", conduits[2], {"color": CORAL, "count": 2, "radius": 0.055, "speed": 0.48})]
+        _fg = [*fg_float(phone, freq=1.5), *fg_pulse(phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05), ("flow", conduits[0], {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.52}), ("flow", conduits[1], {"color": SKY, "count": 2, "radius": 0.055, "speed": 0.58}), ("flow", conduits[2], {"color": CORAL, "count": 2, "radius": 0.055, "speed": 0.48})]
         cine(
             self,
             p,
@@ -374,7 +376,7 @@ class S90OneRoofOneApp(ShotScene):
 
 
 class S91AppWithoutLaw(ShotScene):
-    """Animated IraqPass smartphone on 3D plinth (RIGHT) vs true-3D unwritten statute dossier + missing shield (LEFT)."""
+    """Animated عراق باس smartphone on 3D plinth (RIGHT) vs true-3D unwritten statute dossier + missing shield (LEFT)."""
 
     @staticmethod
     def _build_phone_vs_statute():
@@ -404,19 +406,16 @@ class S91AppWithoutLaw(ShotScene):
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=SIZE.main_title)
         phone, right_col, missing_shield, book = self._build_phone_vs_statute()
 
-        l_ttl = fit_arabic_text(
-            "قانون غائب", max_width=6.80, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
-        )
+        l_ttl = ar_line("قانون غائب", 6.80, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG, weight="Bold")
         l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
-        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
+        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24)
 
         vs_div = _divider(color=CORAL, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         self.divider, self.right_icon, self.left_icon = vs_div, right_col, left_col
-        _fg = [("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}), *fg_float(missing_shield, amp=0.035, freq=1.6)]
+        _fg = [*fg_pulse(phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05), *fg_float(missing_shield, amp=0.035, freq=1.6)]
         cine(
             self,
             p,
@@ -445,7 +444,7 @@ class S92NoDate(ShotScene):
         cal_ic = load_icon("calendar-x-fill", height=0.86, color=CORAL, bg=C.SURFACE_ELEVATED)
         doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
         doc_pedestal = pedestal_3d(width=3.65, height=0.16, depth=0.72, color=C.SURFACE_DEEP, top_color=CORAL, tilt_deg=(16, 0))
-        doc_cap = ar_body_line("بلا تاريخ إقرار", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.65, alignment="CENTER", strict_single_line=True)
+        doc_cap = ar_body_line("بلا تاريخ إقرار", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.65, alignment="CENTER")
         return _centered_stack(doc_row, doc_pedestal, doc_cap, buff=0.16), law_doc, cal_ic
 
     def construct(self):
@@ -460,9 +459,9 @@ class S92NoDate(ShotScene):
         right_rig, law_doc, cal_ic = self._build_missing_date_dossier()
 
         zero_num = bignum("0", size=92, color=C.CORAL_TINT, bg=C.BG)
-        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.6, alignment="RIGHT")
         readout_top = rtl_row(zero_num, zero_unit, buff=0.24, aligned_edge=DOWN)
-        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
+        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=6.2, alignment="RIGHT")
         law_bar = progress_bar_rtl(
             "تقدم التشريع", 0.0, value_text=EPISODE_FACTS.data_center_outage_target_pct, is_percent=True, color=CORAL,
             width=6.35, height=0.12, depth=0.08, label_size=SIZE.body, label_weight="Regular",
@@ -474,7 +473,7 @@ class S92NoDate(ShotScene):
         stall_rail = _divider(color=CORAL, width=5.95, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
         law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
-        left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.32, aligned_edge=RIGHT)
+        left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.32)
         divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(right_rig, left_col, buff=0.42, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.28, fill_safe_width=True)
@@ -533,22 +532,19 @@ class S92bDataGovernance(ShotScene):
         )
         chair_caption = ar_body_line(
             "علي الزيدي", size=30, weight="NORMAL", color=C.GOLD_LIGHT,
-            max_width=3.40, alignment="CENTER", strict_single_line=True,
+            max_width=3.40, alignment="CENTER",
         )
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
-        title_mob = fit_arabic_text(
-            "حوكمة البيانات", max_width=9.20, size=SIZE.main_title, color=C.CREAM, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
-        )
+        title_mob = ar_line("حوكمة البيانات", 9.20, size=SIZE.main_title, color=C.CREAM, bg=C.BG, weight="Bold")
         date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT, role="heading")
         gov_diagram, n_law_gap, gov_pkt, link_approved = _build_governance_flow_3d()
 
         committee_line = _editorial_line(DATA_GOVERNANCE_COMMITTEE_AR, GOLD, max_width=7.10, size=SIZE.body, color=C.GOLD_LIGHT)
         framework_line = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=7.10, size=SIZE.body, color=C.CREAM)
         gap_line = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=7.10, size=SIZE.body, color=C.CORAL_TINT)
-        editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22, aligned_edge=RIGHT)
-        left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
+        editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22)
+        left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30)
 
         hdr, left_col = layout_portrait_shot(
             g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46, full_width_header=True,

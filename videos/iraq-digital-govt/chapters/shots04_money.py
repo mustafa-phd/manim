@@ -72,6 +72,8 @@ from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, att
 from components.three_d import block_3d, plinth_3d, radial_gauge_3d, tower_3d
 from components.tokens import C, EASE, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL
+from components.cards import PhoneSpec
+from components.charts import TowerSpec
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 
@@ -102,17 +104,8 @@ def ch04_build_s21_commerce_visual(ecommerce_sales_billions: float):
         ],
         max_value=6.0,
         max_height=2.48,
-        min_height=0.30,
-        tower_width=0.68,
-        tower_depth=0.38,
-        buff=0.38,
         plinth_color=gold_c,
-        plinth_width=3.36,
-        tilt_deg=(16, 0),
-        label_size=38,
-        show_trend_arrow=True,
-        trend_color=gold_c,
-        bg=C.BG,
+        spec=TowerSpec(min_height=0.30, tower_width=0.68, tower_depth=0.38, buff=0.38, plinth_width=3.36, tilt_deg=(16, 0), label_size=38, show_trend_arrow=True, trend_color=gold_c, bg=C.BG),
     )
 
     chart = bar_chart_rtl(
@@ -151,7 +144,7 @@ def ch04_build_s21b_currency_pipeline(
     ecommerce_sales_billions: float, cbi_rate_ar: str, dinar_conv_usd_ar: str, *, icon_height: float = 0.92
 ):
     """Concrete FX settlement instrument & RTL currency conversion pipeline: 5.6B IQD ÷ 1,510 = 3.7M USD."""
-    from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
+    from manim import DOWN, LEFT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
     from components.cards import boxless_callout
     from components.three_d import plinth_3d
     from components.tokens import text_color, ui_color
@@ -190,7 +183,7 @@ def ch04_build_s21b_currency_pipeline(
         col = ui_color(accent, C.BG)
         ico = visual_mob.scale_to_fit_height(icon_height)
         hero = shot_bignum(hero_str, size=66, color=num_color)
-        unit = ar_body_line(unit_str, size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=3.30, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+        unit = ar_body_line(unit_str, size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=3.30, alignment="CENTER", weight="NORMAL")
         plinth_w = max(2.45, min(3.15, max(float(hero.width), float(unit.width)) * 0.96))
         plinth = plinth_3d(width=plinth_w, color=col, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
         grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.22)
@@ -230,7 +223,7 @@ def ch04_build_s21b_currency_pipeline(
 
 def ch04_build_s25_settlement_chain():
     """3-stage financial settlement chain for S25WhoPays (uses `bank_card_3d` + `plinth_3d`, zero raw Prism)."""
-    from manim import DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, VGroup
+    from manim import DOWN, LEFT, ORIGIN, UP, Arrow, VGroup
     from components.cards import boxless_callout
     from components.layout import divider
     from components.three_d import bank_card_3d, plinth_3d
@@ -241,7 +234,7 @@ def ch04_build_s25_settlement_chain():
 
     card_3d = bank_card_3d(width=2.16, card_color=C.SURFACE, accent=GOLD, chip_color=C.GOLD_LIGHT, stripe_color=CORAL, tilt_deg=(14, -18))
     s1_num = shot_bignum("1", size=54, color=C.GOLD_LIGHT)
-    s1_lbl = ar_body_line("رسم على الطلب", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s1_lbl = ar_body_line("رسم على الطلب", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", weight="NORMAL")
     s1_plinth = plinth_3d(width=2.45, color=gold_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s1 = VGroup(card_3d, s1_num, s1_lbl, s1_plinth).arrange(DOWN, buff=0.18)
 
@@ -249,7 +242,7 @@ def ch04_build_s25_settlement_chain():
 
     s2_ico = load_icon("truck", height=0.78, color=coral_c, bg=C.BG)
     s2_num = shot_bignum("2", size=54, color=C.CORAL_TINT)
-    s2_lbl = ar_body_line("شحن وتوصيل أغلى", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s2_lbl = ar_body_line("شحن وتوصيل أغلى", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", weight="NORMAL")
     s2_plinth = plinth_3d(width=2.45, color=coral_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s2 = VGroup(s2_ico, s2_num, s2_lbl, s2_plinth).arrange(DOWN, buff=0.22)
 
@@ -257,7 +250,7 @@ def ch04_build_s25_settlement_chain():
 
     s3_ico = load_icon("wallet2", height=0.78, color=teal_c, bg=C.BG)
     s3_num = shot_bignum("3", size=54, color=C.TEAL_LIGHT)
-    s3_lbl = ar_body_line("جيب المواطن", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s3_lbl = ar_body_line("جيب المواطن", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", weight="NORMAL")
     s3_plinth = plinth_3d(width=2.45, color=teal_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s3 = VGroup(s3_ico, s3_num, s3_lbl, s3_plinth).arrange(DOWN, buff=0.22)
 
@@ -278,13 +271,13 @@ def ch04_build_s25_settlement_chain():
         icon_name="exclamation-triangle-fill", max_width=10.4, size=26,
         text_col=C.CREAM, underline=False, secondary=True,
     )
-    note_strip = rtl_stack(rule, callout, buff=0.22, aligned_edge=RIGHT)
+    note_strip = rtl_stack(rule, callout, buff=0.22)
     return chain, note_strip, card_3d, s1, arr1, s2, arr2, s3, s1_plinth, s2_plinth, s3_plinth, s3_ico
 
 
 def ch04_build_s28_sales_vs_profit_visual(ecommerce_sales_ar: str, corp_tax_rate_pct: int):
     """Concrete 3D Gross-Sales Tower (100%) vs Net-Profit Slice Pedestal (10%-20%) for S28SalesNotProfit."""
-    from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, RIGHT, UP, Arrow, RoundedRectangle, VGroup
+    from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, UP, Arrow, RoundedRectangle, VGroup
     from components.arabic import ar_numeric_expr
     from components.badges import pct_num
     from components.layout import ar_single_label, divider, scaled_ar_label
@@ -301,7 +294,7 @@ def ch04_build_s28_sales_vs_profit_visual(ecommerce_sales_ar: str, corp_tax_rate
     sales_hero = ar_single_label(f"{ecommerce_sales_ar} دولار", max_width=col_w, color=C.GOLD_LIGHT, size=46, alignment="RIGHT", weight=BOLD)
     r_head = scaled_ar_label("حجم المبيعات 100%", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
     r_b1 = scaled_ar_label("تداول لا يساوي ربحاً", max_width=col_w, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", weight=NORMAL)
-    r_stack = rtl_stack(sales_3d, sales_hero, r_head, r_b1, buff=0.22, aligned_edge=RIGHT)
+    r_stack = rtl_stack(sales_3d, sales_hero, r_head, r_b1, buff=0.22)
     r_col = rtl_row(divider(color=gold_c, width=0.055, height=float(r_stack.height), orientation="v", style="bar"), r_stack, buff=0.22, aligned_edge=UP)
 
     funnel_arr = Arrow(ORIGIN, LEFT * 0.92, buff=0.04, color=teal_c, stroke_width=2.8, max_tip_length_to_length_ratio=0.24)
@@ -318,7 +311,7 @@ def ch04_build_s28_sales_vs_profit_visual(ecommerce_sales_ar: str, corp_tax_rate
     )
     l_head = scaled_ar_label("الربح الصافي", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
     l_b1 = scaled_ar_label(f"هامش من {ar_numeric_expr('10%')} إلى {ar_numeric_expr('20%')}", max_width=col_w, color=C.TEAL_LIGHT, size=26, alignment="RIGHT", weight=NORMAL)
-    l_stack = rtl_stack(profit_3d, tax_hero, l_head, l_b1, buff=0.22, aligned_edge=RIGHT)
+    l_stack = rtl_stack(profit_3d, tax_hero, l_head, l_b1, buff=0.22)
     l_col = rtl_row(divider(color=teal_c, width=0.055, height=float(l_stack.height), orientation="v", style="bar"), l_stack, buff=0.22, aligned_edge=UP)
 
     row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
@@ -345,7 +338,7 @@ class S21TradeJump(ShotScene):
         tower_stage, chart, warn_strip = ch04_build_s21_commerce_visual(EPISODE_FACTS.ecommerce_sales_billions)
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
         top_split = rtl_row(tower_stage, v_div, chart, buff=0.45, aligned_edge=ORIGIN)
-        body = rtl_stack(top_split, warn_strip, buff=0.28, aligned_edge=RIGHT)
+        body = rtl_stack(top_split, warn_strip, buff=0.28)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def _s21_motion(scene):
@@ -407,7 +400,7 @@ class S21bDinarConversion(ShotScene):
         )
         content_w = float(pipe.width)
         assert content_w > 0
-        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.36, aligned_edge=RIGHT)
+        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.36)
         grid.place_in_body(body, header_mob=hdr, gap=0.30)
 
         def _s21b_motion(scene):
@@ -554,28 +547,17 @@ class S23AppTaxLaw(ShotScene):
         gold_c, coral_c = ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         r_phone = smartphone_mockup(
-            width=2.24,
-            height=4.84,
             accent=GOLD,
-            status_color=GOLD,
             title_text=None,
             sub_text=None,
-            emblem_text="؟",
-            show_scan_arc=False,
-            show_qr=False,
-            show_chip=False,
-            show_bars=False,
-            show_app_grid=True,
-            app_icons=(
+            spec=PhoneSpec(width=2.24, height=4.84, status_color=GOLD, emblem_text="؟", show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False, show_app_grid=True, app_icons=(
                 ("cart-fill", GOLD),
                 ("credit-card-2-front-fill", TEAL),
                 ("receipt-cutoff", CORAL),
                 ("bank2", C.SKY_LIGHT),
                 ("wallet2", GOLD),
                 ("megaphone-fill", CORAL),
-            ),
-            show_dock=True,
-            show_status_chrome=True,
+            ), show_dock=True, show_status_chrome=True),
         )
         r_icon = load_icon("bank2", height=0.44, color=gold_c, bg=C.BG)
         r_head = _ch04_lbl("توجّه الوزارة", max_width=2.95, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight=BOLD)
@@ -583,7 +565,7 @@ class S23AppTaxLaw(ShotScene):
         r_bar = divider(color=gold_c, width=3.10, stroke_width=2.0, opacity=0.85)
         r_b1 = ar_bullet("ضرائب تطبيقات", GOLD, 3.20, size=26, weight=NORMAL)
         r_b2 = ar_bullet("رسوم عالمية", GOLD, 3.20, size=26, weight=NORMAL)
-        r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
+        r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30)
         right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         div_top = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.85)
@@ -597,7 +579,7 @@ class S23AppTaxLaw(ShotScene):
         l_bar = divider(color=coral_c, width=3.10, stroke_width=2.0, opacity=0.85)
         l_b1 = ar_bullet("بقانون فقط", CORAL, 3.20, size=26, weight=NORMAL)
         l_b2 = ar_bullet("بلا قيمة مضافة", CORAL, 3.20, size=26, weight=NORMAL)
-        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
+        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.30)
 
         row = rtl_row(right_group, center_div, l_folio, buff=0.34, aligned_edge=ORIGIN)
         grid.place_in_body(row, header_mob=hdr, gap=0.24)
@@ -665,7 +647,7 @@ class S24SocialAds(ShotScene):
 
         speaker_name = _ch04_scaled_lbl("يوسف الكلابي", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
         speaker_sub = _ch04_scaled_lbl("عضو مجلس النواب — تصريح 7 كانون الأول", max_width=info_w, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", weight=NORMAL)
-        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.10, aligned_edge=RIGHT)
+        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.10)
 
         # Boxless 2-node ad-outflow diagram (zero card rectangles, clean divider accent rules)
         brand_logos = VGroup(
@@ -695,9 +677,9 @@ class S24SocialAds(ShotScene):
         rule = divider(color=coral_c, width=info_w, stroke_width=1.6, opacity=0.85)
         b1 = ar_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         b2 = ar_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
-        bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
+        bullets_block = rtl_stack(b1, b2, buff=0.16)
 
-        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.22, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.22)
         title_block, secondary_block = layout_portrait_shot(
             grid, portrait, title_mob, secondary_block,
             accent=CORAL, portrait_gap=0.45, header_gap=0.22,
@@ -758,7 +740,7 @@ class S25WhoPays(ShotScene):
         gold_c, coral_c = ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         chain, note_strip, card_3d, s1, arr1, s2, arr2, s3, s1_plinth, s2_plinth, s3_plinth, s3_ico = ch04_build_s25_settlement_chain()
-        body = rtl_stack(chain, note_strip, buff=0.40, aligned_edge=RIGHT)
+        body = rtl_stack(chain, note_strip, buff=0.40)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def _s25_motion(scene):
@@ -841,7 +823,7 @@ class S26MarketReality(ShotScene):
         b1 = ar_bullet("دفع عند الاستلام", GOLD, panel_w, size=26, weight=NORMAL)
         b2 = ar_bullet("بلا آلية جباية", CORAL, panel_w, size=26, weight=NORMAL)
         b3 = ar_bullet("صفحات غير مسجلة", GOLD, panel_w, size=26, weight=NORMAL)
-        supporting_panel = rtl_stack(cod_flow, p_head, p_rule, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        supporting_panel = rtl_stack(cod_flow, p_head, p_rule, b1, b2, b3, buff=0.22)
 
         grid.split(
             dinar_photo,
@@ -922,7 +904,7 @@ class S27SavingClaim(ShotScene):
 
         speaker_name = _ch04_scaled_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
         speaker_sub = _ch04_scaled_lbl("تصريح 10 كانون الأول", max_width=info_w, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", weight=NORMAL)
-        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.10, aligned_edge=RIGHT)
+        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.10)
 
         # Boxless architectural comparison (zero RoundedRectangle cards)
         save_bar = divider(color=gold_c, width=2.70, stroke_width=3.0, opacity=0.92)
@@ -946,9 +928,9 @@ class S27SavingClaim(ShotScene):
         rule = divider(color=gold_c, width=info_w, stroke_width=1.6, opacity=0.85)
         b1 = ar_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=SIZE.body, weight=NORMAL)
         b2 = ar_bullet("التوفير الإداري لا يساوي الإيراد الجديد", CORAL, info_w, size=SIZE.body, weight=NORMAL)
-        bullets_block = rtl_stack(b1, b2, buff=0.18, aligned_edge=RIGHT)
+        bullets_block = rtl_stack(b1, b2, buff=0.18)
 
-        secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26)
         title_block, secondary_block = layout_portrait_shot(
             grid, portrait, title_mob, secondary_block,
             accent=GOLD, portrait_gap=0.45, header_gap=0.22,
@@ -1014,7 +996,7 @@ class S28SalesNotProfit(ShotScene):
         sales_hero = _ch04_lbl(f"{ECOMMERCE_SALES_AR} دولار", max_width=col_w, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="RIGHT", weight=BOLD)
         r_head = _ch04_scaled_lbl("حجم المبيعات 100%", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
         r_b1 = _ch04_scaled_lbl("تداول لا يساوي ربحاً", max_width=col_w, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", weight=NORMAL)
-        r_stack = rtl_stack(sales_3d, sales_hero, r_head, r_b1, buff=0.22, aligned_edge=RIGHT)
+        r_stack = rtl_stack(sales_3d, sales_hero, r_head, r_b1, buff=0.22)
         r_col = rtl_row(divider(color=gold_c, width=0.055, height=float(r_stack.height), orientation="v", style="bar"), r_stack, buff=0.22, aligned_edge=UP)
 
         _flat_row, _flat_r, funnel_arr, _flat_l, _flat_s, _flat_ps, _flat_p = ch04_build_s28_sales_vs_profit_visual(
@@ -1033,7 +1015,7 @@ class S28SalesNotProfit(ShotScene):
         )
         l_head = _ch04_scaled_lbl("الربح الصافي", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
         l_b1 = _ch04_scaled_lbl(f"هامش من {ar_numeric_expr('10%')} إلى {ar_numeric_expr('20%')}", max_width=col_w, color=C.TEAL_LIGHT, size=SIZE.body, alignment="RIGHT", weight=NORMAL)
-        l_stack = rtl_stack(profit_3d, tax_hero, l_head, l_b1, buff=0.22, aligned_edge=RIGHT)
+        l_stack = rtl_stack(profit_3d, tax_hero, l_head, l_b1, buff=0.22)
         l_col = rtl_row(divider(color=teal_c, width=0.055, height=float(l_stack.height), orientation="v", style="bar"), l_stack, buff=0.22, aligned_edge=UP)
 
         row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
@@ -1098,15 +1080,8 @@ class S29TheMath(ShotScene):
             ],
             max_value=float(EPISODE_FACTS.impossible_tax_ceiling_millions),
             max_height=2.48,
-            min_height=0.24,
-            tower_width=0.68,
-            tower_depth=0.38,
-            buff=0.34,
             plinth_color=gold_c,
-            plinth_width=3.20,
-            tilt_deg=(16, 0),
-            label_size=38,
-            bg=C.BG,
+            spec=TowerSpec(min_height=0.24, tower_width=0.68, tower_depth=0.38, buff=0.34, plinth_width=3.20, tilt_deg=(16, 0), label_size=38, bg=C.BG),
         )
 
         bars = bar_chart_rtl(
@@ -1129,7 +1104,7 @@ class S29TheMath(ShotScene):
         )
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
         top_split = rtl_row(ledger_3d, v_div, bars, buff=0.28, aligned_edge=ORIGIN)
-        body = rtl_stack(top_split, formula_strip, buff=0.30, aligned_edge=RIGHT)
+        body = rtl_stack(top_split, formula_strip, buff=0.30)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         def _s29_motion(scene):
@@ -1220,7 +1195,7 @@ class S29bImpossible840(ShotScene):
         short_callout = rtl_row(short_rail, short_lbl, buff=0.22, aligned_edge=UP)
 
         sub_lbl = _ch04_scaled_lbl(f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً", max_width=6.80, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL)
-        left_col = rtl_stack(pbar, short_callout, sub_lbl, buff=0.44, aligned_edge=RIGHT)
+        left_col = rtl_stack(pbar, short_callout, sub_lbl, buff=0.44)
         grid.split(
             gauge,
             left_col,

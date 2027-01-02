@@ -25,10 +25,10 @@ except ImportError:  # pragma: no cover - optional in bare headless environments
 from components.plates import (
     INDIGO_RGB as INDIGO,
     PLATE_CACHE_VER,
-    _compensated_canvas_width,
-    _is_valid_cached_file,
-    _remote_photo_fetch_enabled,
-    _shadow_blur_pad,
+    compensated_canvas_width,
+    is_valid_cached_file,
+    remote_photo_fetch_enabled,
+    shadow_blur_pad,
     atomic_save_image as _atomic_save,
     cache_key as _cache_key,
     finish_plate_image as _finish_plate,
@@ -45,7 +45,7 @@ from components.plates import (
 from components.tokens import (
     MAX_IMAGE_PIXELS,
     C,
-    _manim,
+    manim_mod,
     hex_to_rgb,
     safe_open_image,
 )
@@ -256,7 +256,7 @@ def _portrait_plate_layout(
     """Compute resolution-scaled portrait geometry shared by renderer and mobject scaler."""
     base_px_w, res_scale = _foreground_raster_scale(eff_w, min_px=1200, baseline_px=1200, target_size=target_size)
     scaled_blur = max(1, round(20 * res_scale))
-    sh_pad = _shadow_blur_pad(scaled_blur)
+    sh_pad = shadow_blur_pad(scaled_blur)
     shadow_shift = max(abs(round(10 * res_scale)), abs(round(16 * res_scale)))
     scaled_pad = max(42, round(42 * res_scale), sh_pad + shadow_shift + 2)
     px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(
@@ -312,7 +312,7 @@ def render_framed_portrait_plate(
     ) + ".png"
     out = _graded_path(key)
 
-    if not _is_valid_cached_file(out):
+    if not is_valid_cached_file(out):
         src = _open_image_safe(src_path, "RGB")
         img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
         img = ImageEnhance.Color(img).enhance(1.04)
@@ -380,11 +380,11 @@ def framed_portrait(
         people_dir=people_dir,
         target_size=target_size,
     )
-    m = _manim()
+    m = manim_mod()
     mob = m.ImageMobject(str(out))
     # Compensate for transparent shadow padding so visible portrait matches (eff_w, eff_h) within 1%
     pad_scale = float(canvas_w) / float(max(1, px_w))
-    mob.scale_to_fit_width(_compensated_canvas_width(eff_w, px_w, canvas_w))
+    mob.scale_to_fit_width(compensated_canvas_width(eff_w, px_w, canvas_w))
     mob._canvas_to_visible_scale = pad_scale
     mob.visible_width = eff_w
     mob.visible_height = eff_h
@@ -501,7 +501,7 @@ def _open(name):
         _get_real_dir(),
         "",
         name,
-        allow_remote=_remote_photo_fetch_enabled(),
+        allow_remote=remote_photo_fetch_enabled(),
     )
 
 
@@ -514,7 +514,7 @@ def _ensure_src_path(name):
     real_dir = _get_real_dir()
     p = _resolve_contained(real_dir, name)
     if not p.exists():
-        if not _remote_photo_fetch_enabled():
+        if not remote_photo_fetch_enabled():
             raise FileNotFoundError(
                 f"Photographic asset not found in offline mode: {name!r} (expected at {p})"
             )
@@ -530,7 +530,7 @@ def _cover(img, w, h):
 
 
 def _plate_mobject(out, width=None):
-    m = _manim()
+    m = manim_mod()
     mob = m.ImageMobject(str(out))
     if width is None:
         fw, fh = _get_frame_dimensions()
@@ -563,7 +563,7 @@ def render_bg_plate(
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
-    if not _is_valid_cached_file(out):
+    if not is_valid_cached_file(out):
         img = _grade(_cover(_open(name), w, h), darken, tint)
         img = _finish_plate(img, scrims=scrims, vignette_strength=0.5)
         _atomic_save(img, out, quality=92)
@@ -581,7 +581,7 @@ def bg(
     return _plate_mobject(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims, target_size=target_size))
 
 
-def _assemble_rgba(
+def assemble_rgba(
     body,
     canvas_size,
     pos,
@@ -680,11 +680,11 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     ) + ".png"
     out = _graded_path(key)
     canvas_w, canvas_h = w + pad_xy, h + pad_xy
-    if not _is_valid_cached_file(out):
+    if not is_valid_cached_file(out):
         img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12), "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
         photo.putalpha(_rounded_mask(w, h, scaled_radius))
-        out_img = _assemble_rgba(
+        out_img = assemble_rgba(
             photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
             tilt=tilt, rim=rim + (235,), rim_width=scaled_rim_w,
         )
@@ -693,7 +693,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     elif tilt:
         with safe_open_image(out, apply_exif_transpose=False) as _im:
             canvas_w, canvas_h = _im.size
-    mob = _plate_mobject(out, _compensated_canvas_width(width, w, canvas_w))
+    mob = _plate_mobject(out, compensated_canvas_width(width, w, canvas_w))
     return _attach_card_visible_bounds(mob, width, w, h, canvas_w, canvas_h, pos, tilt)
 
 

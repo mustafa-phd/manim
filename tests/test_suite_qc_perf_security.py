@@ -24,7 +24,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from conftest import FakeMobject, make_manifest_entry  # noqa: E402
 from components import icons  # noqa: E402
-from pipeline import brand_assets, episode, media_selector, qc_core, qc_local  # noqa: E402
+from pipeline import brand_assets, episode, media_selector, qc_core, qc_delivery, qc_local, qc_visual  # noqa: E402
 
 
 @pytest.fixture
@@ -335,7 +335,7 @@ def _scan_chapter_ast(
 ) -> list[str]:
     """Run the production single-pass _UnifiedStaticAuditVisitor on synthetic code."""
     tree = ast.parse(src_or_tree, filename=rel) if isinstance(src_or_tree, str) else src_or_tree
-    visitor = qc_local._UnifiedStaticAuditVisitor(
+    visitor = qc_visual._UnifiedStaticAuditVisitor(
         rel=rel,
         is_chapter=is_chapter,
         check_rtl=False,
@@ -668,7 +668,7 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
 def test_smpte_clamp_safe_and_overflow_rejection():
     from manim import DOWN, RIGHT, Group, Rectangle
     from components.arabic import ar_paragraph, ar_title
-    from components.cards import RTLGrid, _build_card_shell
+    from components.cards import RTLGrid, build_card_shell
     from components.layout import SAFE_Y, SAFE_Y_BOTTOM, LayoutOverflowError, clamp_safe
     from components.tokens import C, MIN_FONT_SIZE
 
@@ -680,11 +680,11 @@ def test_smpte_clamp_safe_and_overflow_rejection():
     assert low_box.get_top()[1] <= SAFE_Y + 1e-3
     wide_cards = Group(
         Group(
-            _build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
             ar_title("عنوان أول", size=MIN_FONT_SIZE, max_width=5.4),
         ),
         Group(
-            _build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
             ar_title("عنوان ثاني", size=MIN_FONT_SIZE, max_width=5.4),
         ),
     ).arrange(RIGHT, buff=0.5)
@@ -694,13 +694,13 @@ def test_smpte_clamp_safe_and_overflow_rejection():
         RTLGrid().place_in_body(wide_cards.copy())
     tall_stack = Group(
         Group(
-            _build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
             ar_paragraph(
                 "سطر أول من المحتوى\nسطر ثاني من المحتوى\nسطر ثالث من المحتوى", max_width=4.6, size=MIN_FONT_SIZE
             ),
         ),
         Group(
-            _build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
             ar_paragraph(
                 "سطر رابع من المحتوى\nسطر خامس من المحتوى\nسطر سادس من المحتوى", max_width=4.6, size=MIN_FONT_SIZE
             ),
@@ -860,10 +860,11 @@ def test_media_selector_headless_numpy_none_stub_guards(monkeypatch: pytest.Monk
     bright_stub = FakeRGBImage((250, 250, 250), size=(16, 9))
     monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops, **_kw: (True, ""))
-    assert media_selector.screen_image_for_watermarks_and_logos(dark_stub)["passed"] is True
+    np_unavail = media_selector.screen_image_for_watermarks_and_logos(dark_stub)
+    assert np_unavail["passed"] is False and "numpy_unavailable" in np_unavail["flags"]
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops, **_kw: (False, ""))
     ocr_unavailable = media_selector.screen_image_for_watermarks_and_logos(dark_stub)
-    assert ocr_unavailable["passed"] is False and "ocr_unavailable" in ocr_unavailable["flags"]
+    assert ocr_unavailable["passed"] is False and "numpy_unavailable" in ocr_unavailable["flags"]
     assert media_selector.evaluate_aesthetic_harmony(dark_stub)["harmonious"] is True
     assert media_selector.evaluate_aesthetic_harmony(bright_stub)["harmonious"] is False
     assert media_selector._crop_has_text_energy(dark_stub) is False
@@ -1011,11 +1012,11 @@ def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     label = "videos/iraq-digital-govt"
-    assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
-    assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
-    drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
+    assert qc_delivery._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
+    assert qc_delivery._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
+    drv_live = qc_delivery._audit_driver_word_cues(ep_dir, label)
     assert drv_live["ok"] is True and drv_live["checked_anchors"] >= 405
-    assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
+    assert qc_delivery._audit_title_en_parity(ep_dir, label)["ok"] is True
     syn_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
@@ -1032,19 +1033,19 @@ def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
     for cap in (ep_dir / "captions").glob("captions.*"):
         shutil.copy2(cap, syn_ep / "captions" / cap.name)
     (syn_ep / "script_ar_iq_v1.md").write_text("duplicate", encoding="utf-8")
-    res_par = qc_local._audit_script_manifest_parity(syn_ep, label, loc)
+    res_par = qc_delivery._audit_script_manifest_parity(syn_ep, label, loc)
     assert res_par["ok"] is False and any("script_ar_iq_v1.md" in e for e in res_par["violations"])
     (syn_ep / "script_ar_iq_v1.md").unlink()
     drv_txt = (syn_ep / "chapters" / "drivers.py").read_text(encoding="utf-8")
     (syn_ep / "chapters" / "drivers.py").write_text(
         drv_txt.replace("بالوثائق المنشورة", "نص كانون الثاني غير الموجود"), encoding="utf-8"
     )
-    res_drv = qc_local._audit_driver_word_cues(syn_ep, label)
+    res_drv = qc_delivery._audit_driver_word_cues(syn_ep, label)
     assert res_drv["ok"] is False and any("نص كانون الثاني غير الموجود" in e for e in res_drv["violations"])
     ep_data = json.loads((syn_ep / "episode.json").read_text(encoding="utf-8"))
     ep_data["title_en"] = "A" * 75
     (syn_ep / "episode.json").write_text(json.dumps(ep_data), encoding="utf-8")
-    res_title = qc_local._audit_title_en_parity(syn_ep, label)
+    res_title = qc_delivery._audit_title_en_parity(syn_ep, label)
     assert res_title["ok"] is False and any("title_en" in e for e in res_title["violations"])
 
 
@@ -1421,7 +1422,7 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/c2patool" if name == "c2patool" else None)
     monkeypatch.setattr(
-        qc_local,
+        qc_delivery,
         "_common_run_subprocess",
         lambda cmd, **_kw: c2pa_cmds.append([str(x) for x in cmd]) or subprocess.CompletedProcess(cmd, 1, "", ""),
     )
@@ -2161,16 +2162,16 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
 def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
     """_scan_editorial_and_bidi_text flags Latin '?' adjacent to Arabic copy while allowing '؟' and URLs."""
     # 1. Latin '???' adjacent to Arabic currency -> flagged
-    v_redacted = qc_local._scan_editorial_and_bidi_text("S53.py", "???  د.ع", line_no=10)
+    v_redacted = qc_visual._scan_editorial_and_bidi_text("S53.py", "???  د.ع", line_no=10)
     assert any("Latin '?'" in v for v in v_redacted), v_redacted
     # 2. Trailing Latin '?' after Arabic question -> flagged
-    v_trail = qc_local._scan_editorial_and_bidi_text("S01.py", "هل هذا صحيح?", line_no=20)
+    v_trail = qc_visual._scan_editorial_and_bidi_text("S01.py", "هل هذا صحيح?", line_no=20)
     assert any("Latin '?'" in v for v in v_trail), v_trail
     # 3. Arabic question marks '؟' -> allowed
-    v_ar = qc_local._scan_editorial_and_bidi_text("S53.py", "؟؟؟  د.ع", line_no=10)
+    v_ar = qc_visual._scan_editorial_and_bidi_text("S53.py", "؟؟؟  د.ع", line_no=10)
     assert not any("Latin '?'" in v for v in v_ar), v_ar
     # 4. URL query string with '?' alongside Arabic -> allowed
-    v_url = qc_local._scan_editorial_and_bidi_text(
+    v_url = qc_visual._scan_editorial_and_bidi_text(
         "S02.py", "المصدر https://example.com/doc?id=590&lang=ar", line_no=30
     )
     assert not any("Latin '?'" in v for v in v_url), v_url
@@ -2496,7 +2497,7 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
         "captions/captions.en.srt",
     ):
         shutil.copy2(ep_dir / rel, syn_meta_ep / rel)
-    assert qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])["ok"] is True
+    assert qc_delivery._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])["ok"] is True
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
     _ch3 = repo_ast_cache.get_json(ep_dir / "sources_config.json")["canonical_chapters"][2]
     ch3_ts = _ch3 if isinstance(_ch3, str) else _ch3[0]
@@ -2511,7 +2512,7 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
         encoding="utf-8",
     )
     assert_audit_violations(
-        qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
+        qc_delivery._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
         "5000",
         "وزارة الاقتصاد الرقمي والحوكمة",
         "ellipsis",
@@ -2528,7 +2529,7 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
     )
     (syn_meta_ep / "metadata_seo.md").write_text(reg_meta, encoding="utf-8")
     assert_audit_violations(
-        qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
+        qc_delivery._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
         "backticked timestamp",
         "legacy bulleted chapter",
         "backticked URL",
@@ -2548,7 +2549,7 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
         encoding="utf-8",
     )
     assert_audit_violations(
-        qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
+        qc_delivery._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", []),
         "backticked URL",
         "does not match metadata_seo.md Section 4",
     )
@@ -2592,7 +2593,7 @@ def test_editorial_brand_transliteration_and_per_clip_mtime_freshness(tmp_path: 
 def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     """Chapter-scoped _audit_driver_word_cues passes live repo and rejects wrong-chapter/inverted cues."""
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
+    live_cues = qc_delivery._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
     assert live_cues["ok"] is True and live_cues["checked_anchors"] >= 405
     cue_ep = tmp_path / "videos" / "cue_demo"
     (cue_ep / "chapters").mkdir(parents=True)
@@ -2614,13 +2615,13 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     (cue_ep / "chapters" / "drivers.py").write_text(
         'CH01_WORD_CUES = [\n    ("c1", "الجملة الأولى", 0.0),\n    ("c2", "ثم الثانية", 4.0),\n]\n', encoding="utf-8"
     )
-    assert qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")["ok"] is True
+    assert qc_delivery._audit_driver_word_cues(cue_ep, "videos/cue_demo")["ok"] is True
     (cue_ep / "chapters" / "drivers.py").write_text(
         'CH01_WORD_CUES = [\n    ("c1", "ثم الثانية", 4.0),\n    ("c2", "الجملة الأولى", 5.0),\n'
         '    ("c3", "موضوع مختلف", 6.0),\n]\n',
         encoding="utf-8",
     )
-    bad_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
+    bad_cues = qc_delivery._audit_driver_word_cues(cue_ep, "videos/cue_demo")
     bad_cues_str = "\n".join(bad_cues["violations"])
     assert bad_cues["ok"] is False and ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
 
@@ -2666,7 +2667,7 @@ def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Pa
     ]
     for src, expect_ok, expect_tok in cases:
         write_files({"chapters/drivers.py": src}, root=cue_ep)
-        res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+        res = qc_delivery._audit_driver_word_cues(cue_ep, "videos/sem_demo")
         assert res["ok"] is expect_ok and (
             not res["violations"] if expect_tok is None else any(expect_tok in v for v in res["violations"])
         )
@@ -3339,7 +3340,7 @@ def _resolve_or_synth_kufi_font(
     arabic_mod.resolve_kufi_font_path.cache_clear()
     try:
         resolved = Path(arabic_mod.resolve_kufi_font_path(weight))
-        w_cls, is_var = arabic_mod._inspect_sfnt_weight(resolved)
+        w_cls, is_var = arabic_mod.inspect_sfnt_weight(resolved)
         if resolved.is_file() and not is_var and w_cls == fallback_weight_class:
             return resolved, True
     except FileNotFoundError:
@@ -3354,7 +3355,7 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
 
     reg_src, _ = _resolve_or_synth_kufi_font(arabic_mod, "Regular", tmp_path, 400)
     bold_src, bold_is_real = _resolve_or_synth_kufi_font(arabic_mod, "Bold", tmp_path, 700)
-    assert arabic_mod._inspect_sfnt_weight(reg_src) == (400, False) and arabic_mod._inspect_sfnt_weight(bold_src) == (
+    assert arabic_mod.inspect_sfnt_weight(reg_src) == (400, False) and arabic_mod.inspect_sfnt_weight(bold_src) == (
         700,
         False,
     )
@@ -3390,7 +3391,7 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
     )
     arabic_mod.resolve_kufi_font_path.cache_clear()
     resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
-    assert resolved == bold_src and (arabic_mod._inspect_sfnt_weight(resolved)[0] or 0) >= 700
+    assert resolved == bold_src and (arabic_mod.inspect_sfnt_weight(resolved)[0] or 0) >= 700
     if bold_is_real and importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
         import fontTools.varLib.instancer as ft_instancer, uharfbuzz as hb
         from fontTools.ttLib import TTFont
@@ -3955,11 +3956,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
             "wikimedia",
             "openverse",
             "loc",
-            "pixabay",
-            "pexels",
-            "unsplash",
             "nasa",
-            "smithsonian",
             "wellcome",
             "archive_org",
             "multidomain_4k",
@@ -4129,8 +4126,8 @@ def test_clip_freshness_mtime_scope_and_visual_module_tracking(
 ):
     """Verify mtime-based clip freshness excludes linter modules and tracks visual/chapter/helper modules per-shot."""
     expected_visual = {"arabic.py", "badges.py", "charts.py", "layout.py", "plates.py", "realmedia.py", "three_d.py"}
-    assert expected_visual <= qc_local._VISUAL_COMPONENT_FILES and not (
-        expected_visual & qc_local._ADVISORY_COMPONENT_FILES
+    assert expected_visual <= qc_visual._VISUAL_COMPONENT_FILES and not (
+        expected_visual & qc_visual._ADVISORY_COMPONENT_FILES
     )
     png_bytes = (
         b"\x89PNG\r\n\x1a\n"
@@ -4258,7 +4255,7 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path, repo_ast_ca
     (ep_dir / "captions" / "captions.ar.srt").write_text(
         "1\n00:00:00,000 --> 00:00:05,000\nالمقدمة\n", encoding="utf-8"
     )
-    res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
+    res = qc_delivery._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
 
 
@@ -4502,7 +4499,7 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
 def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_fake_svg_rasterizer):
-    """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
+    """Verify rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
     from components import icons as icons_mod
 
     svg_a = tmp_path / "logo_a.svg"
@@ -4513,7 +4510,7 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
     cache_dir = tmp_path / "cache"
     monkeypatch.setattr(icons_mod, "LOGO_SVG", svg_a)
     monkeypatch.setattr(icons_mod, "LOGO_CACHE_DIR", cache_dir)
-    monkeypatch.setattr(icons_mod, "_split_logo_svg_layers", lambda s: (s, s, s, s))
+    monkeypatch.setattr(icons_mod, "split_logo_svg_layers", lambda s: (s, s, s, s))
     render_calls = {"n": 0}
     monkeypatch.setattr(
         icons_mod,
@@ -4523,15 +4520,15 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
     monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 128)
     monkeypatch.setattr(icons_mod, "_LOGO_SAT_RENDER_SIZE", 64)
     layer_keys = ("back_arc", "emblem_core", "front_arc", "satellite")
-    r1 = icons_mod._rasterize_logo_layers()
+    r1 = icons_mod.rasterize_logo_layers()
     assert r1 is not None and render_calls["n"] == 5
     assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in layer_keys)
-    assert icons_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 5
+    assert icons_mod.rasterize_logo_layers() == r1 and render_calls["n"] == 5
     r1["front_arc"].write_bytes(b"")
-    icons_mod._rasterize_logo_layers()
+    icons_mod.rasterize_logo_layers()
     assert render_calls["n"] == 10
     monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 256)
-    r2 = icons_mod._rasterize_logo_layers()
+    r2 = icons_mod.rasterize_logo_layers()
     assert (
         r2 is not None
         and r2["emblem_core"] != r1["emblem_core"]
@@ -4542,7 +4539,7 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="80" height="80"/></svg>',
         encoding="utf-8",
     )
-    r3 = icons_mod._rasterize_logo_layers()
+    r3 = icons_mod.rasterize_logo_layers()
     assert (
         r3 is not None
         and r3["emblem_core"] != r2["emblem_core"]
@@ -5065,7 +5062,7 @@ def test_freshness_opt_out_and_emblems_manifest_digests(tmp_path: Path, monkeypa
     assert d1 != d0
     manifest_p.write_text('[{"path": "ch01/b.jpg"}]', encoding="utf-8")
     assert build_video._clip_source_digest(chap_p, tmp_path) != d1
-    deps = qc_local._freshness_collect_dependency_timestamps(
+    deps = qc_visual._freshness_collect_dependency_timestamps(
         ep_dir, tmp_path, [], lambda p: p.relative_to(tmp_path).as_posix()
     )
     strict_rels = {r for r, _ts, _git in deps["strict_deps_ts"]}
@@ -5463,7 +5460,7 @@ def test_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path, live
         "]\n",
         encoding="utf-8",
     )
-    beat_checked, beat_viols = qc_local._audit_word_cues_beat_clusters(bad_drivers)
+    beat_checked, beat_viols = qc_delivery._audit_word_cues_beat_clusters(bad_drivers)
     assert beat_checked >= 1
     assert beat_viols, "Expected synthetic mis-ordered/overrunning beat cluster to produce violations"
     # 3. Tight max_tail_hold threshold on real repo flags chapters exceeding the threshold
@@ -5774,7 +5771,7 @@ def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(
         ),
     ):
         with monkeypatch.context() as mp:
-            mp.setattr(qc_local, attr, fake_fn)
+            mp.setattr(qc_delivery, attr, fake_fn)
             assert_audit_violations(qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path), tok_str)
     with monkeypatch.context() as mp:
         mp.setattr(tok, "MIN_FONT_SIZE", 12)
@@ -6253,7 +6250,7 @@ def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
         "    RETENTION_BEATS = [('rehook.ch04_math_twist', 'math', 'rehook_5m30_6m00')]\n",
         encoding="utf-8",
     )
-    _checked, viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, ep_dir)
+    _checked, viols = qc_delivery._audit_aligned_retention_and_pacing(tmp_path, ep_dir)
     joined = "\n".join(viols)
     assert "inter-cue gap" in joined
     assert "single-word" in joined or "stopword" in joined
@@ -6411,17 +6408,19 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     audit = qc_local.check_live_delivery_readiness(
         root_dir=tmp_path,
         episode_dir=ep_dir,
-        precomputed_camera_hud_contracts={
-            "name": "camera_and_hud_contracts",
-            "ok": False,
-            "violations": ["synthetic 3D HUD violation"],
-            "detail": "1 violation",
-        },
-        precomputed_static_ast=ok_stub,
-        precomputed_portraits_audit=ok_stub,
-        precomputed_episode_facts_audit=ok_stub,
-        precomputed_clips_audit=ok_stub,
-        precomputed_freshness_audit=ok_stub,
+        cache=qc_local.DeliveryReadinessCache(
+            camera_hud_contracts={
+                "name": "camera_and_hud_contracts",
+                "ok": False,
+                "violations": ["synthetic 3D HUD violation"],
+                "detail": "1 violation",
+            },
+            static_ast=ok_stub,
+            portraits_audit=ok_stub,
+            episode_facts_audit=ok_stub,
+            clips_audit=ok_stub,
+            freshness_audit=ok_stub,
+        ),
     )
     assert "camera_and_hud_contracts" in audit["checks"] and audit["checks"]["camera_and_hud_contracts"]["ok"] is False
     assert_audit_violations(audit, "synthetic 3D HUD violation")
@@ -6433,7 +6432,7 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
         }
     )
     assert_audit_violations(
-        qc_local._audit_ui_track_boundaries_and_overrides(repo_root=tmp_path / "wcag_override_repo"), "#3A2468"
+        qc_delivery._audit_ui_track_boundaries_and_overrides(repo_root=tmp_path / "wcag_override_repo"), "#3A2468"
     )
 
 
@@ -6611,7 +6610,7 @@ def test_audit_clips_loads_reference_logo_palette_once(tmp_path: Path, monkeypat
         palette_load_calls += 1
         return orig_load_palette(path)
 
-    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", _counting_load_palette)
+    monkeypatch.setattr(qc_visual, "_load_reference_logo_palette", _counting_load_palette)
     clips_res = qc_local.audit_clips_directory(
         episode_dir=pal_ep,
         repo_root=pal_repo,
@@ -6744,9 +6743,9 @@ def test_check_clip_freshness_batched_git_cat_file_and_zero_git_show(
     )
     _git_commit_at(git_repo, 1700002000, "update deps")
     git_cmds: list[list[str]] = []
-    orig_run_sub = qc_local._common_run_subprocess
+    orig_run_sub = qc_visual._common_run_subprocess
     monkeypatch.setattr(
-        qc_local,
+        qc_visual,
         "_common_run_subprocess",
         lambda cmd, *a, **kw: (
             (git_cmds.append([str(x) for x in cmd]) if cmd and str(cmd[0]) == "git" else None)
@@ -6795,9 +6794,9 @@ def test_qc_local_main_forwards_precomputed_audits_to_live_delivery(monkeypatch:
     )
     qc_local.main([])
     assert (
-        captured["precomputed_static_ast"] is s_ast
-        and captured["precomputed_portraits_audit"] is s_port
-        and captured["precomputed_episode_facts_audit"] is s_facts
+        captured["cache"].static_ast is s_ast
+        and captured["cache"].portraits_audit is s_port
+        and captured["cache"].episode_facts_audit is s_facts
     )
 
 
@@ -6879,7 +6878,7 @@ def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache)
     ):
         assert not hasattr(qc_local, dead_sym), f"Dead symbol still exported on qc_local: {dead_sym}"
     for dead_helper in ("cine_cued", "cine_graph", "cine_linear"):
-        assert dead_helper not in qc_local._PRODUCTION_PACING_HELPERS
+        assert dead_helper not in qc_delivery._PRODUCTION_PACING_HELPERS
     assert len(media_selector._MEDIA_PROVIDER_SPECS) >= 10
     assert callable(common.ffprobe_typed) and callable(audio_master.probe_media_duration)
     proc = subprocess.run(
@@ -7353,14 +7352,14 @@ def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
         "class Chapter01:\n    SHOTS = (_s01.S01A, _s01.S02B)\n",
         encoding="utf-8",
     )
-    assert qc_local._audit_driver_word_cues(ep, "videos/drift_demo")["ok"] is True
+    assert qc_delivery._audit_driver_word_cues(ep, "videos/drift_demo")["ok"] is True
     # Bad: provisional timestamp drifts > 3.0s from SRT AND inter-shot span is only 3 tokens (< 5 floor)
     (ep / "chapters" / "drivers.py").write_text(
         'CH01_WORD_CUES = [("s01.a", "بغداد", 0.0), ("s02.a", "أربيل", 12.0)]\n'
         "class Chapter01:\n    SHOTS = (_s01.S01A, _s01.S02B)\n",
         encoding="utf-8",
     )
-    bad = qc_local._audit_driver_word_cues(ep, "videos/drift_demo")
+    bad = qc_delivery._audit_driver_word_cues(ep, "videos/drift_demo")
     bad_str = "\n".join(bad["violations"])
     assert bad["ok"] is False and "drifts" in bad_str and "token floor" in bad_str
 
@@ -7382,12 +7381,12 @@ def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Pat
             return 0, "https://example.org/deep/article\n", ""
         return 0, "OK\n", ""
 
-    res_with_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
+    res_with_log = qc_delivery._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
     assert res_with_log["ok"] is True
     assert ["lint", "--episode", "demo-ep", "--log", str(log_file)] in calls
     calls.clear()
     log_file.unlink()
-    res_no_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
+    res_no_log = qc_delivery._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
     assert res_no_log["ok"] is True
     assert ["lint"] in calls
 
@@ -7464,7 +7463,7 @@ def test_clip_qc_disk_cache_invalidation_and_pil_fast_path(tmp_path: Path, monke
         calls.append(Path(png_path).name)
         return orig_inspect(png_path, **kw)
 
-    monkeypatch.setattr(qc_local, "_inspect_clip_png_single_pass", _counting_inspect)
+    monkeypatch.setattr(qc_visual, "_inspect_clip_png_single_pass", _counting_inspect)
     kw = dict(
         expected_size=(160, 90),
         check_flat_background=True,
@@ -7513,7 +7512,7 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(
     )
     walk_calls, orig_walk = [0], ast.walk
     monkeypatch.setattr(ast, "walk", lambda node: (walk_calls.__setitem__(0, walk_calls[0] + 1), orig_walk(node))[1])
-    hits = qc_local._audit_portrait_shots_layout(ep, min_single_speaker_height=4.8)
+    hits = qc_visual._audit_portrait_shots_layout(ep, min_single_speaker_height=4.8)
     assert walk_calls[0] == 0 and len(hits) == 4
     assert any("_boxless_portrait` defined" in h for h in hits) and any("_boxless_portrait` called" in h for h in hits)
     assert any("(S01Bad)" in h and "omits explicit height=" in h for h in hits) and any(
@@ -7617,7 +7616,7 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     assert "ch08_10_plate" in func_dumps and "play_pill_rehook" not in func_dumps
     assert all(f"id='{name}'" not in other_dump for name in partials), "partial bindings must not spill into other_dump"
     # Taint propagation through partial binding into transitive callers
-    tainted = qc_local._freshness_expand_tainted({"_cine"}, func_refs)
+    tainted = qc_visual._freshness_expand_tainted({"_cine"}, func_refs)
     assert "cine_cued_hud" in tainted and "cine_graph_hud" in tainted
     assert "show_cued" not in tainted
     # Synthetic helper module: simple Assign/AnnAssign + tuple-const indexed, complex targets stay in other_dump
@@ -7636,7 +7635,7 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
         "    def construct(self): return MY_PARTIAL(MY_CONST)\n",
         encoding="utf-8",
     )
-    ch_info = qc_local._freshness_load_chapter_refs("shots99_demo.py", ch_file, {})
+    ch_info = qc_visual._freshness_load_chapter_refs("shots99_demo.py", ch_file, {})
     assert ch_info is not None
     mod_helpers = ch_info["mod_helper_names"]
     assert "MY_CONST" in mod_helpers and "MY_PARTIAL" in mod_helpers
@@ -7744,15 +7743,15 @@ def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
     """Verify single-pass chapter AST snapshot caching, freshness ast.dump caching, and delivery audit reuse."""
     ch = tmp_path / "shots01_demo.py"
     ch.write_text("from episode_facts import X\nclass S01Demo:\n    def build(self): return 'ok'\n", encoding="utf-8")
-    qc_local._CHAPTER_AST_WALK_CACHE.clear()
+    qc_visual._CHAPTER_AST_WALK_CACHE.clear()
     snap1 = qc_local._get_chapter_ast_snapshot(ch)
     snap2 = qc_local._get_chapter_ast_snapshot(ch)
     assert snap1 is snap2 and snap1["imports_facts"] is True and len(snap1["classes"]) == 1
     # ast.dump caching in freshness helper
-    qc_local._FRESHNESS_AST_DUMP_CACHE.clear()
-    d1 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
-    d2 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
-    assert d1 == d2 and (id(snap1["classes"][0]), False) in qc_local._FRESHNESS_AST_DUMP_CACHE
+    qc_visual._FRESHNESS_AST_DUMP_CACHE.clear()
+    d1 = qc_visual._freshness_ast_dump_cached(snap1["classes"][0])
+    d2 = qc_visual._freshness_ast_dump_cached(snap1["classes"][0])
+    assert d1 == d2 and (id(snap1["classes"][0]), False) in qc_visual._FRESHNESS_AST_DUMP_CACHE
     # Precomputed reuse in check_live_delivery_readiness
     ep = tmp_path / "videos" / "demo"
     ep.mkdir(parents=True)
@@ -7769,16 +7768,18 @@ def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
     res = qc_local.check_live_delivery_readiness(
         root_dir=tmp_path,
         episode_dir=ep,
-        precomputed_main_title_scale_band=sentinel_title,
-        precomputed_media_manifest=sentinel_manifest,
-        precomputed_clips_audit={"ok": True, "checked_count": 0, "violations": [], "non_hd_files": []},
-        precomputed_freshness_audit={"ok": True, "violations": []},
-        precomputed_standards_readiness={"ok": True, "violations": []},
-        precomputed_editorial_bidi_hygiene={"ok": True, "violations": []},
-        precomputed_static_ast={"ok": True, "violations": []},
-        precomputed_portraits_audit={"ok": True, "violations": []},
-        precomputed_episode_facts_audit={"ok": True, "violations": []},
-        precomputed_camera_hud_contracts={"ok": True, "violations": []},
+        cache=qc_local.DeliveryReadinessCache(
+            main_title_scale_band=sentinel_title,
+            media_manifest=sentinel_manifest,
+            clips_audit={"ok": True, "checked_count": 0, "violations": [], "non_hd_files": []},
+            freshness_audit={"ok": True, "violations": []},
+            standards_readiness={"ok": True, "violations": []},
+            editorial_bidi_hygiene={"ok": True, "violations": []},
+            static_ast={"ok": True, "violations": []},
+            portraits_audit={"ok": True, "violations": []},
+            episode_facts_audit={"ok": True, "violations": []},
+            camera_hud_contracts={"ok": True, "violations": []},
+        ),
     )
     assert res["checks"]["main_title_scale_band"].get("sentinel") == "reused_title"
     assert res["checks"]["media_manifest_native"].get("sentinel") == "reused_manifest"
@@ -7818,11 +7819,11 @@ def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp
             ),
         }
     )
-    hud_joined = "\n".join(qc_local._audit_chapter_3d_hud_locks(ch_dir, tmp_path))
+    hud_joined = "\n".join(qc_delivery._audit_chapter_3d_hud_locks(ch_dir, tmp_path))
     assert all(v in hud_joined for v in ("'a'", "'b'", "'c'", "'d'", "'e'"))
-    bypass_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path, strict=True)
+    bypass_viols, _ = qc_delivery._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path, strict=True)
     assert any("FrameLinter _mark_lint_ignore(a) bypass on hero assembly" in v for v in bypass_viols)
-    drv_res = qc_local._audit_driver_word_cues(ep, "videos/demo", strict_orphans=True, strict_micro_shots=True)
+    drv_res = qc_delivery._audit_driver_word_cues(ep, "videos/demo", strict_orphans=True, strict_micro_shots=True)
     assert_audit_violations(
         drv_res,
         "unknown cue key 's01.missing_key'",
@@ -7830,7 +7831,7 @@ def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp
         "orphan scene class 'S02Orphan'",
         "micro-shot 's1'->'s2'",
     )
-    _, pace_viols = qc_local._audit_aligned_retention_and_pacing(
+    _, pace_viols = qc_delivery._audit_aligned_retention_and_pacing(
         tmp_path, ep, max_focus_desert=35.0, strict_end_of_shot=True
     )
     assert any("aligned focus-push desert" in v for v in pace_viols)
@@ -8171,17 +8172,17 @@ def test_freshness_ast_dump_cache_gc_safe_no_id_collision():
     """Freshness AST dump cache evicts GC'd nodes and never returns a stale dump on reused object IDs."""
     import gc
 
-    qc_local._FRESHNESS_AST_DUMP_CACHE.clear()
+    qc_visual._FRESHNESS_AST_DUMP_CACHE.clear()
     n1 = ast.parse("x = 1")
     k1 = (id(n1), False)
-    assert qc_local._freshness_ast_dump_cached(n1, include_attributes=False) == ast.dump(n1, include_attributes=False)
-    assert k1 in qc_local._FRESHNESS_AST_DUMP_CACHE
+    assert qc_visual._freshness_ast_dump_cached(n1, include_attributes=False) == ast.dump(n1, include_attributes=False)
+    assert k1 in qc_visual._FRESHNESS_AST_DUMP_CACHE
     del n1
     gc.collect(0)
-    assert k1 not in qc_local._FRESHNESS_AST_DUMP_CACHE
+    assert k1 not in qc_visual._FRESHNESS_AST_DUMP_CACHE
     n2, n3 = ast.parse("y = 2"), ast.parse("z = 3")
-    qc_local._FRESHNESS_AST_DUMP_CACHE[(id(n3), False)] = (qc_local.weakref.ref(n2), "STALE_WRONG_DUMP")
-    d3 = qc_local._freshness_ast_dump_cached(n3, include_attributes=False)
+    qc_visual._FRESHNESS_AST_DUMP_CACHE[(id(n3), False)] = (qc_visual.weakref.ref(n2), "STALE_WRONG_DUMP")
+    d3 = qc_visual._freshness_ast_dump_cached(n3, include_attributes=False)
     assert d3 == ast.dump(n3, include_attributes=False) and d3 != "STALE_WRONG_DUMP"
 
 
@@ -8189,7 +8190,7 @@ def test_delivery_readiness_wires_portrait_audit_cache_path(tmp_path: Path, monk
     """Live delivery readiness forwards a disk cache_path into audit_portraits for warm-run reuse."""
     captured: list[dict] = []
     monkeypatch.setattr(
-        qc_local,
+        qc_delivery,
         "audit_portraits",
         lambda **kw: (captured.append(dict(kw)), {"ok": True, "status": "PASS", "checked_count": 0, "violations": []})[
             1
@@ -8217,7 +8218,7 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
     )
     write_files({"videos/demo/chapters/shots01_bypass.py": shot_src})
     ch_dir = tmp_path / "videos" / "demo" / "chapters"
-    joined_hero = "\n".join(qc_local._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path)[0])
+    joined_hero = "\n".join(qc_delivery._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path)[0])
     assert all(
         tok in joined_hero
         for tok in (
@@ -8227,7 +8228,7 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
             "bank_card_3d(..., lint_ignore=True)",
         )
     )
-    conduit_vis = qc_local._ConduitLintIgnoreVisitor("videos/demo/chapters/shots01_bypass.py")
+    conduit_vis = qc_visual._ConduitLintIgnoreVisitor("videos/demo/chapters/shots01_bypass.py")
     conduit_vis.visit(ast.parse(shot_src, filename=str(ch_dir / "shots01_bypass.py")))
     assert len(conduit_vis.violations) >= 2
     assert_audit_violations(
@@ -8240,7 +8241,9 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
 def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: Path, write_files):
     """Positive & negative QC tests for declarative re-hooks, dead extra_cues, reveal-mode hooks, and step cues."""
     assert not hasattr(qc_local, "_LEGACY_END_OF_SHOT_DESERTS")
-    checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
+    checks, viols = qc_delivery._audit_aligned_retention_and_pacing(
+        REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt"
+    )
     assert checks > 0 and viols == [], viols
     drivers_src = (
         "CH01_WORD_CUES = [('S01:valid', 'كلمة اولى', 0.5), ('s01.rehook', 'كلمة ثانية', 4.0)]\n"
@@ -8251,9 +8254,9 @@ def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: 
     write_files(
         {
             "components/shot_helpers.py": (
-                "def _reveal_show_body(): pass\ndef _reveal_cued_body(): _complete_revealed_cue()\n"
-                "def _reveal_graph_body(): _complete_revealed_cue()\n"
-                "def _reveal_linear_body(): _complete_revealed_cue()\n"
+                "def _reveal_show_body(): pass\ndef _reveal_cued_body(): complete_revealed_cue()\n"
+                "def reveal_graph_body(): complete_revealed_cue()\n"
+                "def _reveal_linear_body(): complete_revealed_cue()\n"
             ),
             "videos/demo/script_segments.json": json.dumps(
                 {
@@ -8272,17 +8275,17 @@ def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: 
         }
     )
     syn_ep = tmp_path / "videos" / "demo"
-    joined = "\n".join(qc_local._audit_aligned_retention_and_pacing(tmp_path, syn_ep)[1])
+    joined = "\n".join(qc_delivery._audit_aligned_retention_and_pacing(tmp_path, syn_ep)[1])
     assert all(
         tok in joined
         for tok in (
             "missing declarative visual config",
             "imperative re-hook call play_rehook_beat()",
             "extra_cue 'S01:dead_cue' not found",
-            "_reveal_show_body missing _complete_revealed_cue",
+            "_reveal_show_body missing complete_revealed_cue",
         )
     )
-    cue_viols, _ = qc_local._audit_driver_cue_keys_orphans_and_micro_shots(
+    cue_viols, _ = qc_delivery._audit_driver_cue_keys_orphans_and_micro_shots(
         syn_ep, ast.parse(drivers_src), "videos/demo", {}
     )
     assert any("unknown ch01 cue key 'S01:missing_step'" in v for v in cue_viols)
@@ -8330,16 +8333,16 @@ def test_qc_local_dedup_wcag_alignment_and_precomputed_gate_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_attrs, write_files
 ):
     """Eliminate duplicate APCA/WCAG passes, duplicate cue alignment passes, and populate gate precomputed keys."""
-    apca_calls, orig_apca = [0], qc_local._theme_tokens.validate_all_apca_pairs
+    apca_calls, orig_apca = [0], qc_delivery._theme_tokens.validate_all_apca_pairs
     monkeypatch.setattr(
-        qc_local._theme_tokens,
+        qc_delivery._theme_tokens,
         "validate_all_apca_pairs",
         lambda *a, **kw: (apca_calls.__setitem__(0, apca_calls[0] + 1), orig_apca(*a, **kw))[1],
     )
     assert qc_local.check_wcag_30_compliance()["ok"] is True and apca_calls[0] == 1
-    align_calls, orig_align = [0], qc_local._align_chapters_word_cues
+    align_calls, orig_align = [0], qc_delivery._align_chapters_word_cues
     monkeypatch.setattr(
-        qc_local,
+        qc_delivery,
         "_align_chapters_word_cues",
         lambda *a, **kw: (align_calls.__setitem__(0, align_calls[0] + 1), orig_align(*a, **kw))[1],
     )
@@ -8455,7 +8458,7 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(
             ),
         }
     )
-    _, viols = qc_local._audit_aligned_retention_and_pacing(
+    _, viols = qc_delivery._audit_aligned_retention_and_pacing(
         tmp_path, tmp_path / "videos" / "demo", strict_end_of_shot=False
     )
     assert any("aligned focus-push desert" in v and "ch04:S22OutsideTax -> ch04:S24SocialAds" in v for v in viols)
@@ -8467,10 +8470,10 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(
         "find_spec",
         lambda name, *a, **kw: None if name == "manim" else orig_find(name, *a, **kw),
     )
-    track_res = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=empty_root)
+    track_res = qc_delivery._audit_ui_track_boundaries_and_overrides(repo_root=empty_root)
     assert track_res["ok"] is False and any("checked 0 files" in v for v in track_res["violations"])
-    monkeypatch.setattr(qc_local._theme_tokens, "validate_all_wcag_pairs", lambda: [])
-    monkeypatch.setattr(qc_local, "validate_apca_contrast_pairs", lambda: [])
+    monkeypatch.setattr(qc_delivery._theme_tokens, "validate_all_wcag_pairs", lambda: [])
+    monkeypatch.setattr(qc_delivery, "validate_apca_contrast_pairs", lambda: [])
     w30 = qc_local.check_wcag_30_compliance(repo_root=REPO_ROOT)
     assert w30["ok"] is False
     assert any("WCAG 2.2 contrast audit checked 0 token pairs" in v for v in w30["violations"])
@@ -8483,7 +8486,7 @@ def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path)
     """
     import inspect, shutil, zlib
 
-    assert inspect.signature(qc_local._validate_png_color_chunks).parameters["require_srgb_fallback"].default is True
+    assert inspect.signature(qc_visual._validate_png_color_chunks).parameters["require_srgb_fallback"].default is True
     assert inspect.signature(qc_local.audit_rendered_pngs).parameters["require_srgb_fallback"].default is True
     assert inspect.signature(qc_local.audit_clips_directory).parameters["check_srgb_fallback"].default is True
 
@@ -8497,7 +8500,7 @@ def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path)
         parts.extend([_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")), _chunk(b"IEND", b"")])
         return b"".join(parts)
 
-    cicp_chunk = (b"cICP", bytes(qc_local.PNG_CICP_SRGB_PAYLOAD))
+    cicp_chunk = (b"cICP", bytes(qc_visual.PNG_CICP_SRGB_PAYLOAD))
     srgb_chunk = (b"sRGB", b"\x00")
     iccp_chunk = (b"iCCP", b"sRGB\x00\x00" + zlib.compress(b"icc"))
     ep_valid, ep_no_srgb, ep_dual = (
@@ -8519,10 +8522,10 @@ def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path)
         ep_dual, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=False
     )
     assert_audit_violations(r_dual, "both iCCP and sRGB chunks")
-    bad_intent_errs = qc_local._validate_png_color_chunks(
+    bad_intent_errs = qc_visual._validate_png_color_chunks(
         "x.png",
         {
-            "cicp": bytes(qc_local.PNG_CICP_SRGB_PAYLOAD),
+            "cicp": bytes(qc_visual.PNG_CICP_SRGB_PAYLOAD),
             "has_iccp": False,
             "has_srgb": True,
             "srgb_intent": 9,
@@ -8745,11 +8748,11 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(
             )
         }
     )
-    hero_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
+    hero_viols, _ = qc_delivery._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
     assert any("hero.lint_ignore = True" in v for v in hero_viols)
     captured_ocr: list[bool] = []
     monkeypatch.setattr(
-        qc_local,
+        qc_delivery,
         "audit_clips_directory",
         lambda **kw: (
             captured_ocr.append(bool(kw.get("check_clip_ocr"))),
@@ -8768,18 +8771,20 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(
     res = qc_local.check_live_delivery_readiness(
         root_dir=tmp_path,
         episode_dir=ep,
-        check_clip_ocr=True,
-        precomputed_freshness_audit={"ok": True, "violations": []},
-        precomputed_standards_readiness={"ok": True, "violations": []},
-        precomputed_editorial_bidi_hygiene={"ok": True, "violations": []},
-        precomputed_static_ast={"ok": True, "violations": []},
-        precomputed_portraits_audit={"ok": True, "violations": []},
-        precomputed_episode_facts_audit={"ok": True, "violations": []},
-        precomputed_camera_hud_contracts={"ok": True, "violations": []},
-        precomputed_main_title_scale_band={"ok": True, "violations": []},
-        precomputed_media_manifest={"ok": True, "violations": []},
-        precomputed_channel_branding=sentinel_brand,
-        precomputed_retention_pacing=sentinel_pace,
+        options=qc_local.DeliveryReadinessOptions(check_clip_ocr=True),
+        cache=qc_local.DeliveryReadinessCache(
+            freshness_audit={"ok": True, "violations": []},
+            standards_readiness={"ok": True, "violations": []},
+            editorial_bidi_hygiene={"ok": True, "violations": []},
+            static_ast={"ok": True, "violations": []},
+            portraits_audit={"ok": True, "violations": []},
+            episode_facts_audit={"ok": True, "violations": []},
+            camera_hud_contracts={"ok": True, "violations": []},
+            main_title_scale_band={"ok": True, "violations": []},
+            media_manifest={"ok": True, "violations": []},
+            channel_branding=sentinel_brand,
+            retention_pacing=sentinel_pace,
+        ),
     )
     assert captured_ocr == [True]
     assert res["checks"]["channel_branding"].get("sentinel") == "brand"
@@ -8810,7 +8815,7 @@ def test_zero_waiver_3d_hud_and_blanket_chapter_lint_bypass_ban(tmp_path: Path, 
             ),
         }
     )
-    viols, _ = qc_local._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
+    viols, _ = qc_delivery._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
     joined = "\n".join(viols)
     assert "balance_scale(..., lint_ignore=True)" in joined
     assert "mark_lint_ignore(m)" in joined
@@ -8950,11 +8955,13 @@ def live_delivery_audit(
     """Session-scoped live-repo delivery readiness audit reusing precomputed session audits."""
     return qc_local.check_live_delivery_readiness(
         root_dir=REPO_ROOT,
-        precomputed_clips_audit=live_clips_audit,
-        precomputed_editorial_bidi_hygiene=live_editorial_bidi_audit,
-        precomputed_static_ast=live_static_ast_audit,
-        precomputed_portraits_audit=live_portraits_audit,
-        precomputed_episode_facts_audit=live_episode_facts_audit,
+        cache=qc_local.DeliveryReadinessCache(
+            clips_audit=live_clips_audit,
+            editorial_bidi_hygiene=live_editorial_bidi_audit,
+            static_ast=live_static_ast_audit,
+            portraits_audit=live_portraits_audit,
+            episode_facts_audit=live_episode_facts_audit,
+        ),
     )
 
 
@@ -9006,10 +9013,10 @@ def test_clip_ocr_auto_mode_and_unhydrated_manifest_warning(tmp_path: Path, monk
     clip.write_bytes(make_png_bytes(1280, 720))
     monkeypatch.setattr(shutil, "which", lambda _name: None)
     v_auto, w_auto = [], []
-    qc_local._audit_clips_ocr_screening([clip], v_auto, w_auto, strict_ocr=False)
+    qc_visual._audit_clips_ocr_screening([clip], v_auto, w_auto, strict_ocr=False)
     assert v_auto == [] and any("tesseract" in w.lower() for w in w_auto)
     v_strict, w_strict = [], []
-    qc_local._audit_clips_ocr_screening([clip], v_strict, w_strict, strict_ocr=True)
+    qc_visual._audit_clips_ocr_screening([clip], v_strict, w_strict, strict_ocr=True)
     assert any("ocr_unavailable" in v.lower() or "tesseract" in v.lower() for v in v_strict)
     mpath = tmp_path / "m.json"
     mpath.write_text(
@@ -9071,8 +9078,8 @@ def test_check_clip_freshness_disk_cache_hit_invalidation_and_parallel_misses(tm
         eval_calls.append("hit")
         return {"ok": True, "reasons": []}
 
-    monkeypatch.setattr(qc_local, "_evaluate_top_left_logo_palette", _fake_pal)
-    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", lambda _p: {"gold": (240, 180, 41)})
+    monkeypatch.setattr(qc_visual, "_evaluate_top_left_logo_palette", _fake_pal)
+    monkeypatch.setattr(qc_visual, "_load_reference_logo_palette", lambda _p: {"gold": (240, 180, 41)})
     r1 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
     assert r1["ok"] is True and len(eval_calls) == 3 and (tmp_path / "build" / "qc_clip_visual_cache.json").is_file()
     r2 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
@@ -9082,7 +9089,7 @@ def test_check_clip_freshness_disk_cache_hit_invalidation_and_parallel_misses(tm
     os.utime(p0, (2500, 2500))
     r3 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
     assert r3["ok"] is True and len(eval_calls) == 4
-    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", lambda _p: {"gold": (200, 140, 20)})
+    monkeypatch.setattr(qc_visual, "_load_reference_logo_palette", lambda _p: {"gold": (200, 140, 20)})
     r4 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
     assert r4["ok"] is True and len(eval_calls) == 7
 
@@ -9107,13 +9114,13 @@ def test_static_ast_cache_value_key_deepcopy_and_unified_visitor_parity(tmp_path
     )
     rules1 = {"forbidden_terms": [{"pattern": "badword", "label": "bad", "replacement": "good"}]}
     rules2 = copy.deepcopy(rules1)
-    qc_local._STATIC_AST_FILE_CACHE.clear()
+    qc_visual._STATIC_AST_FILE_CACHE.clear()
     b1 = {"rtl": [], "bidi": [], "layout": [], "scene": []}
-    qc_local._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules1, b1)
-    size_after_first = len(qc_local._STATIC_AST_FILE_CACHE)
+    qc_visual._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules1, b1)
+    size_after_first = len(qc_visual._STATIC_AST_FILE_CACHE)
     b2 = {"rtl": [], "bidi": [], "layout": [], "scene": []}
-    qc_local._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules2, b2)
-    assert len(qc_local._STATIC_AST_FILE_CACHE) == size_after_first == 1
+    qc_visual._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules2, b2)
+    assert len(qc_visual._STATIC_AST_FILE_CACHE) == size_after_first == 1
     assert b1 == b2
     assert any("omitted from cine()/self.play()/self.add()" in v for v in b1["layout"])
     assert any("wrapped inside Circle(...)" in v for v in b1["layout"])
@@ -9128,8 +9135,8 @@ def test_freshness_shared_chapter_index_and_content_dump_memoization(tmp_path: P
     )
     ch_py.write_text(src, encoding="utf-8")
     cache: dict = {}
-    idx1 = qc_local._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
-    idx2 = qc_local._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
+    idx1 = qc_visual._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
+    idx2 = qc_visual._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
     assert idx1 is idx2 and idx1 is not None and "S01Demo" in idx1["class_names"] and "local_fn" in idx1["func_nodes"]
     h_src = "def f_same(): return 1\ndef f_diff(): return 2\n"
     h_hist = "def f_same(): return 1\ndef f_diff(): return 3\n"
@@ -9138,10 +9145,10 @@ def test_freshness_shared_chapter_index_and_content_dump_memoization(tmp_path: P
     dump_calls: list[str] = []
     real_dump = ast.dump
     monkeypatch.setattr(ast, "dump", lambda n, **kw: dump_calls.append(type(n).__name__) or real_dump(n, **kw))
-    qc_local._FRESHNESS_CONTENT_DUMP_CACHE.clear()
-    assert qc_local._freshness_helper_symbol_changed("f_same", cur_h, hist_h) is False
+    qc_visual._FRESHNESS_CONTENT_DUMP_CACHE.clear()
+    assert qc_visual._freshness_helper_symbol_changed("f_same", cur_h, hist_h) is False
     assert dump_calls == []
-    assert qc_local._freshness_helper_symbol_changed("f_diff", cur_h, hist_h) is True
+    assert qc_visual._freshness_helper_symbol_changed("f_diff", cur_h, hist_h) is True
     assert len(dump_calls) == 2
 
 
@@ -9149,19 +9156,21 @@ def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files
 ):
     """QC passes on iraq-digital-govt and flags injected shot-boundary overruns and live_beats-blocked extra_cues."""
-    checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
+    checks, viols = qc_delivery._audit_aligned_retention_and_pacing(
+        REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt"
+    )
     assert checks > 0 and viols == [], viols
     buggy_sh = (
         "def _cine_engine(live_beats=None):\n"
         "    if live_beats is not None:\n"
-        "        _run_live_beats()\n"
+        "        run_live_beats()\n"
         "    else:\n"
         "        _run_budgeted_micro_beats()\n"
-        "def _reveal_show_body(): _complete_revealed_cue()\n"
-        "def _reveal_cued_body(): _complete_revealed_cue()\n"
-        "def _reveal_graph_body(): _complete_revealed_cue()\n"
-        "def _reveal_linear_body(): _complete_revealed_cue()\n"
-        "def _derive_live_beats_budget(scene): return _is_overlay_cue_key(scene, 'k')\n"
+        "def _reveal_show_body(): complete_revealed_cue()\n"
+        "def _reveal_cued_body(): complete_revealed_cue()\n"
+        "def reveal_graph_body(): complete_revealed_cue()\n"
+        "def _reveal_linear_body(): complete_revealed_cue()\n"
+        "def _derive_live_beats_budget(scene): return is_overlay_cue_key(scene, 'k')\n"
     )
     drivers_src = (
         "CH01_WORD_CUES = [('s01.a', 'كلمة اولى', 0.5), ('s01.beat2', 'كلمة ثانية', 2.0), ('s02.start', 'كلمة ثالثة', "
@@ -9202,9 +9211,9 @@ def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(
         ]
         return min(vals) if vals else None
 
-    monkeypatch.setattr(qc_local, "_next_shot_boundary", _buggy_next_bound)
-    joined = "\n".join(qc_local._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo")[1])
-    assert "retention beat causes _next_shot_boundary overrun" in joined
+    monkeypatch.setattr(qc_delivery, "next_shot_boundary", _buggy_next_bound)
+    joined = "\n".join(qc_delivery._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo")[1])
+    assert "retention beat causes next_shot_boundary overrun" in joined
     assert "places _run_budgeted_micro_beats in live_beats else-branch" in joined
     assert "extra_cue 's01.beat2' is unreachable because live_beats blocks _run_budgeted_micro_beats" in joined
     assert "_reveal_show_body does not sync consumed cues" in joined
@@ -9330,7 +9339,7 @@ def test_freshness_static_still_projection_fail_closed_guards():
     def _changed(src_a: str, src_b: str, fn: str) -> tuple[bool, dict]:
         idx_a = qc_local._freshness_index_helper_module(ast.parse(src_a), src_text=src_a, lazy=True)
         idx_b = qc_local._freshness_index_helper_module(ast.parse(src_b), src_text=src_b, lazy=True)
-        return qc_local._freshness_helper_symbol_changed(fn, idx_b, idx_a, static_still=True), idx_b
+        return qc_visual._freshness_helper_symbol_changed(fn, idx_b, idx_a, static_still=True), idx_b
 
     # 1) Dynamic dispatch (eval, dynamic getattr, globals()) fails closed
     dyn_a = (
@@ -9361,14 +9370,14 @@ def test_freshness_static_still_projection_fail_closed_guards():
     chg_mut, idx_mut = _changed(mut_a, mut_a.replace("CACHE.append(1)", "CACHE.append(2)"), "f")
     assert chg_mut is True and "f" in idx_mut["static_fail_closed"]
     # 4) _freshness_expand_tainted respects static-only edges and falls back to full edges for fail-closed functions
-    tainted_static = qc_local._freshness_expand_tainted(
+    tainted_static = qc_visual._freshness_expand_tainted(
         {"anim_fn"},
         {"runner": {"static_fn"}, "anim_fn": set()},
         fail_closed_fns=set(),
         full_func_refs={"runner": {"static_fn", "anim_fn"}, "anim_fn": set()},
     )
     assert "runner" not in tainted_static
-    tainted_fc = qc_local._freshness_expand_tainted(
+    tainted_fc = qc_visual._freshness_expand_tainted(
         {"anim_fn"},
         {"runner": {"static_fn"}, "anim_fn": set()},
         fail_closed_fns={"runner"},
@@ -9566,7 +9575,7 @@ def test_sources_stdlib_validator_parity_freshness_and_strict_export(
     def _fake_sources(args, **_kw):
         return (0, "https://example.org/p/1\n", "") if args == ["export-youtube"] else (1, "", "ERROR: bad")
 
-    res = qc_local._audit_sources_export(tmp_path, sources_runner=_fake_sources)
+    res = qc_delivery._audit_sources_export(tmp_path, sources_runner=_fake_sources)
     assert res["ok"] is False and any("ERROR: bad" in v for v in res["violations"])
 
 
@@ -9582,7 +9591,7 @@ def test_driver_word_cues_max_hold_and_topic_alignment_gates(tmp_path: Path, wri
         "class Chapter08:\n    SHOTS = (_s08.S55SevenDirectorates, _s08.S60StandaloneOrMerged)\n"
     )
     write_files({"chapters/drivers.py": drv}, root=ep)
-    res = qc_local._audit_driver_word_cues(ep, "videos/hold_demo", strict_max_hold=True)
+    res = qc_delivery._audit_driver_word_cues(ep, "videos/hold_demo", strict_max_hold=True)
     joined = "\n".join(res["violations"])
     assert res["ok"] is False and "max-hold" in joined and "S60StandaloneOrMerged" in joined
 
@@ -9612,10 +9621,10 @@ def test_episode_facts_sanad_gtmi_group_and_shot_deps_ast_parity(tmp_path: Path,
     facts_res = qc_local.check_episode_facts_caveats(episode_dir=ep, repo_root=tmp_path)
     joined = "\n".join(facts_res["violations"])
     assert facts_res["ok"] is False and "النائب مصطفى سند" in joined and "الفئة B" in joined
-    deps_res = qc_local._audit_episode_shot_deps_parity(ep, "videos/iraq-digital-govt")
+    deps_res = qc_delivery._audit_episode_shot_deps_parity(ep, "videos/iraq-digital-govt")
     assert deps_res["ok"] is False and any("shots10_obstacles.py" in v for v in deps_res["violations"])
     live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
-    assert qc_local._audit_episode_shot_deps_parity(live_ep, "videos/iraq-digital-govt")["ok"] is True
+    assert qc_delivery._audit_episode_shot_deps_parity(live_ep, "videos/iraq-digital-govt")["ok"] is True
 
 
 def test_zero_production_exec_eval_and_direct_cues_boundary_import(repo_ast_cache):
@@ -9630,7 +9639,8 @@ def test_zero_production_exec_eval_and_direct_cues_boundary_import(repo_ast_cach
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("exec", "eval"):
                     hits.append(f"{py_path.relative_to(REPO_ROOT)}:{node.lineno}:{node.func.id}")
     assert hits == [], f"Forbidden exec/eval in production code: {hits}"
-    assert qc_local._next_shot_boundary is cues.next_shot_boundary
+    assert qc_local.next_shot_boundary is cues.next_shot_boundary
+    assert qc_delivery.next_shot_boundary is cues.next_shot_boundary
     assert not hasattr(qc_local, "_load_shot_boundary_helpers")
 
 
@@ -9958,7 +9968,7 @@ def test_freshness_content_hash_dedup_and_lazy_single_pass_parity(tmp_path: Path
             cards_index_calls += 1
         return orig_index(tree, src_text=src_text, lazy=lazy)
 
-    monkeypatch.setattr(qc_local, "_freshness_index_helper_module", _counting_index)
+    monkeypatch.setattr(qc_visual, "_freshness_index_helper_module", _counting_index)
     res = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
     assert res["ok"] is False and sorted(res["stale_shots"]) == ["ch01_S01Direct.png", "ch01_S02Transitive.png"]
     # 1 call for current cards.py + 1 call for the shared historical blob across commit_a & commit_b (not 3!)
@@ -9982,8 +9992,8 @@ def test_freshness_content_hash_dedup_and_lazy_single_pass_parity(tmp_path: Path
     lazy_b = orig_index(ast.parse(src_b), src_text=src_b, lazy=True)
     assert lazy_a["_static_projected"] == set() and lazy_b["_static_projected"] == set()
     for fn in ("unchanged_fn", "changed_anim", "changed_static"):
-        e_chg = qc_local._freshness_helper_symbol_changed(fn, eager_b, eager_a, static_still=True)
-        l_chg = qc_local._freshness_helper_symbol_changed(fn, lazy_b, lazy_a, static_still=True)
+        e_chg = qc_visual._freshness_helper_symbol_changed(fn, eager_b, eager_a, static_still=True)
+        l_chg = qc_visual._freshness_helper_symbol_changed(fn, lazy_b, lazy_a, static_still=True)
         assert e_chg == l_chg, f"Parity mismatch for {fn}"
     # unchanged_fn short-circuits on source segment and never materializes static projection
     assert "unchanged_fn" not in lazy_b["_static_projected"]
@@ -10017,7 +10027,9 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
         importlib.util, "find_spec",
         lambda name, *a, **kw: None if name == "manim" else real_find_spec(name, *a, **kw),
     )
-    ui_strict = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT, require_runtime_components=True)
+    ui_strict = qc_delivery._audit_ui_track_boundaries_and_overrides(
+        repo_root=REPO_ROOT, require_runtime_components=True
+    )
     assert ui_strict["ok"] is False and any("manim" in v.lower() for v in ui_strict["violations"])
 
     ep_std = tmp_path / "videos" / "std_ep"
@@ -10045,7 +10057,7 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
     clip = tmp_path / "ch01_S01Demo.png"
     clip.write_bytes(make_png_bytes(1280, 720))
     v_miss_bin: list[str] = []
-    qc_local._audit_clips_ocr_screening([clip], v_miss_bin, [])
+    qc_visual._audit_clips_ocr_screening([clip], v_miss_bin, [])
     assert any("tesseract" in v.lower() for v in v_miss_bin)
     monkeypatch.setattr(qc_local.shutil, "which", lambda n: "/usr/bin/tesseract" if n == "tesseract" else None)
     monkeypatch.setattr(
@@ -10054,10 +10066,10 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
         lambda **_kw: (_ for _ in ()).throw(RuntimeError("missing multi-script tesseract traineddata pack(s): ara")),
     )
     v_miss_lang: list[str] = []
-    qc_local._audit_clips_ocr_screening([clip], v_miss_lang, [])
+    qc_visual._audit_clips_ocr_screening([clip], v_miss_lang, [])
     assert any("traineddata" in v.lower() or "ocr_unavailable" in v.lower() for v in v_miss_lang)
     v_opt, w_opt = [], []
-    qc_local._audit_clips_ocr_screening([clip], v_opt, w_opt, strict_ocr=False)
+    qc_visual._audit_clips_ocr_screening([clip], v_opt, w_opt, strict_ocr=False)
     assert v_opt == [] and any("traineddata" in w.lower() for w in w_opt)
 
     # 4) check_captions_readability: universal 1-cue duration/CPS + cross-format SRT/VTT/TTML parity
@@ -10081,7 +10093,7 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
     assert rep_txt["ok"] is False and any("text mismatch" in v.lower() for v in rep_txt["violations"])
 
     # 5) _audit_hero_lint_ignore_bypasses covers components/*.py (passes live, fails unauthorized component bypass)
-    live_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(
+    live_viols, _ = qc_delivery._audit_hero_lint_ignore_bypasses(
         REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters", REPO_ROOT
     )
     assert live_viols == [], live_viols
@@ -10089,7 +10101,7 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
         "comp_lint/videos/demo/chapters/shots01_ok.py": "class S01(ShotScene):\n    def construct(self): pass\n",
         "comp_lint/components/cards.py": "def bad_card(mob):\n    mob.lint_ignore = True\n    return mob\n",
     })
-    comp_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(
+    comp_viols, _ = qc_delivery._audit_hero_lint_ignore_bypasses(
         tmp_path / "comp_lint" / "videos" / "demo" / "chapters", tmp_path / "comp_lint"
     )
     assert any("unauthorized component FrameLinter" in v for v in comp_viols)
@@ -10122,7 +10134,7 @@ def test_qc_monotonic_cues_boundary_truncation_portraits_and_ocr_default(tmp_pat
         ),
     })
     bundle = {"aligned": {"ch06": {"s40.early": {"start": 10.0}, "s40.late": {"start": 20.0}}}, "ch_cues": {}}
-    _chk, mono_viols = qc_local._audit_shot_cue_monotonicity(tmp_path / "mono_demo", bundle)
+    _chk, mono_viols = qc_delivery._audit_shot_cue_monotonicity(tmp_path / "mono_demo", bundle)
     assert any("non-monotonic" in v or "late opening" in v for v in mono_viols)
 
     trunc_aligned = {
@@ -10132,10 +10144,10 @@ def test_qc_monotonic_cues_boundary_truncation_portraits_and_ocr_default(tmp_pat
             "s38.adviser": {"start": 52.39},
         }
     }
-    _bchk, trunc_viols = qc_local._audit_retention_shot_boundaries("drivers.py", ["ch06"], {}, trunc_aligned)
-    assert any("premature _next_shot_boundary truncation" in v for v in trunc_viols)
+    _bchk, trunc_viols = qc_delivery._audit_retention_shot_boundaries("drivers.py", ["ch06"], {}, trunc_aligned)
+    assert any("premature next_shot_boundary truncation" in v for v in trunc_viols)
 
-    boxes = qc_local._OFFICIAL_PORTRAIT_SHOT_BOXES
+    boxes = episode.load_episode_plugin("iraq-digital-govt").portrait_shot_boxes
     assert len(boxes) >= 18
     assert len(boxes["S40TwoStories"]) == 2 and len(boxes["S86SameSlogan"]) == 2
     assert len(boxes["S93bAhmedKazem"]) == 1

@@ -1,7 +1,7 @@
 """Shared chapter helpers for Iraq Digital Government (Chapters 01–14).
 
 Centralizes HUD locking, word-cued choreography wrappers, SMPTE/caption-safe
-re-hook & CTA beats, IraqPass smartphone defaults, and uniform framed people
+re-hook & CTA beats, عراق باس smartphone defaults, and uniform framed people
 portraits so `shots01_*.py`..`shots14_*.py` carry zero duplicated boilerplate.
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ from functools import partial
 
 from components.arabic import ar, ar_paragraph, ar_title
 from components.badges import GOLD, fit_arabic_text
-from components.cards import rtl_grid, smartphone_mockup
+from components.cards import PhoneSpec, rtl_grid, smartphone_mockup
 from components.charts import (
     bar_chart_rtl,
     progress_bar_rtl,
@@ -112,17 +112,24 @@ def iraq_pass_phone(
             ("qr-code-scan", C.TEAL),
             ("gear-fill", C.CREAM),
         )
-    return smartphone_mockup(
+    badge_text = kwargs.pop("badge_text", None)
+    icon_name = kwargs.pop("icon_name", None)
+    spec = PhoneSpec(
         width=width,
         height=height,
-        accent=accent,
         status_color=status_color,
-        title_text=title_text,
-        sub_text=sub_text,
         emblem_text=emblem_text,
         show_scan_arc=show_scan_arc,
         show_qr=show_qr,
         **kwargs,
+    )
+    return smartphone_mockup(
+        spec=spec,
+        accent=accent,
+        title_text=title_text,
+        sub_text=sub_text,
+        badge_text=badge_text,
+        icon_name=icon_name,
     )
 
 
@@ -225,11 +232,14 @@ def fg_pulse(
     amp: float = 0.10,
     freq: float = 2.0,
     phase: float | None = None,
+    scale_amp: float | None = None,
 ) -> list:
     """Return a single-element foreground pulse motion spec list."""
     opts: dict[str, float] = {"base_opacity": base_opacity, "amp": amp, "freq": freq}
     if phase is not None:
         opts["phase"] = phase
+    if scale_amp is not None:
+        opts["scale_amp"] = scale_amp
     return [("pulse", mob, opts)]
 
 

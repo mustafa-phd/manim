@@ -22,7 +22,7 @@ if str(EPISODE_DIR) not in sys.path:
 
 from components import arabic, icons, tokens  # noqa: E402
 from components.tokens import C, MIN_FONT_SIZE, alpha_composite_hex, contrast_ratio  # noqa: E402
-from pipeline import qc_local  # noqa: E402
+from pipeline import qc_delivery, qc_local  # noqa: E402
 from pipeline.common import read_png_dimensions  # noqa: E402
 
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
@@ -109,7 +109,7 @@ def test_3d_prism_zero_stroke_and_level_base_plinths(repo_ast_cache):
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
-            if fn not in ("Prism", "_faceted_prism"):
+            if fn not in ("Prism", "faceted_prism"):
                 continue
             prism_count += 1
             if fn == "Prism":
@@ -311,8 +311,9 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
     ) and not any("pipeline.media_selector" in s for s in repo_ast_cache.string_constants(plates_tree))
     assert not any("iraq-digital-govt" in s for s in repo_ast_cache.string_constants(repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")))
     classes = {n.name: n for n in repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py").body if isinstance(n, ast.ClassDef)}
-    assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
-    assert {"FrameLinter", "WordCuedScene"} <= {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
+    assert {"FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
+    assert "WordCuedScene" not in classes
+    assert {"FrameLinter", "ThreeDScene"} <= {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
     assert {"FrameLinter", "ThreeDScene"} <= {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
     assert not any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SyncedChapterScene" for n in ast.walk(classes["ShotScene"]))
     assert "ShotScene" in components._EXPORT_MAP
@@ -602,13 +603,13 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
 @pytest.mark.requires_numpy
 def test_cues_script_parity_and_retention_beats(repo_ast_cache):
     """Every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
-    from components.cues import _normalize_ar_token
+    from components.cues import normalize_ar_token
     ep_dir = CHAPTERS_DIR.parent
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
     drivers = importlib.import_module("chapters.drivers")
     script_text = repo_ast_cache.get_text(ep_dir / "script-round36.txt")
-    norm_script = " ".join(_normalize_ar_token(w) for w in script_text.split() if _normalize_ar_token(w))
+    norm_script = " ".join(normalize_ar_token(w) for w in script_text.split() if normalize_ar_token(w))
     # Collect all CHxx_WORD_CUES across drivers
     ch_cue_maps: dict[int, dict[str, str]] = {}
     for ch_idx in range(1, 15):
@@ -634,7 +635,7 @@ def test_cues_script_parity_and_retention_beats(repo_ast_cache):
     # 4. Every cue phrase matches normalized script-round36.txt (allowing Arabic clitic prefixes)
     for ch_num, cmap in ch_cue_maps.items():
         for key, phrase in cmap.items():
-            toks = [_normalize_ar_token(w) for w in phrase.split() if _normalize_ar_token(w)]
+            toks = [normalize_ar_token(w) for w in phrase.split() if normalize_ar_token(w)]
             norm_phrase = " ".join(toks)
             assert norm_phrase, f"Empty normalized phrase for ch{ch_num:02d}:{key}"
             assert norm_phrase in norm_script, (
@@ -894,6 +895,10 @@ def test_ch10_ch14_tall_phone_aspect_ratio_ast(repo_ast_cache, fname: str, cls_n
             cname = sub.func.id if isinstance(sub.func, ast.Name) else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
             if cname == helper_name:
                 kw = {k.arg: k.value for k in sub.keywords}
+                spec_call = kw.get("spec")
+                if isinstance(spec_call, ast.Call):
+                    for sk in spec_call.keywords:
+                        kw.setdefault(sk.arg, sk.value)
                 if isinstance(kw.get("width"), ast.Constant) and isinstance(kw.get("height"), ast.Constant):
                     dims.append((float(kw["width"].value), float(kw["height"].value)))
     assert dims and all(h / w >= 1.85 for w, h in dims), f"{cls_name}: {dims}"
@@ -1134,7 +1139,7 @@ def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_p
     assert len(tail_holds) == 14
     for ch, hold_s in tail_holds.items():
         assert hold_s <= 8.0, f"{ch} tail hold {hold_s:.3f}s exceeds 8.0s"
-    audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
+    audit = qc_delivery._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
 
 
@@ -1386,7 +1391,7 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
     for req_beat in ("rehook.ch02_zero_cash", "rehook.ch04_math_twist", "rehook.ch07_cost_stakes", "rehook.ch10_real_cost"):
         assert req_beat in all_cues, f"Missing required retention beat {req_beat!r}"
         assert len(str(all_cues[req_beat]).split()) >= 2, f"{req_beat} must be multi-word: {all_cues[req_beat]!r}"
-    checked, pacing_viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, EPISODE_DIR)
+    checked, pacing_viols = qc_delivery._audit_aligned_retention_and_pacing(REPO_ROOT, EPISODE_DIR)
     assert checked > 0
     assert pacing_viols == [], f"Aligned retention/pacing violations: {pacing_viols}"
     s01_strings = set(repo_ast_cache.string_constants(repo_ast_cache.get_tree(EPISODE_DIR / "chapters" / "shots01_opening.py")))
@@ -1456,7 +1461,7 @@ def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, rep
         "        chunks = [hdr, box]\n        lock_2d_hud(self, plate, *chunks)\n"
         "        cine(self, plate, None, chunks, hud_mobs=chunks)\n"
     )})
-    assert len(qc_local._audit_chapter_3d_hud_locks(tmp_path / "chapters", tmp_path)) >= 2
+    assert len(qc_delivery._audit_chapter_3d_hud_locks(tmp_path / "chapters", tmp_path)) >= 2
 
 
 def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_ast_cache):
@@ -1560,7 +1565,11 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
     s118_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S118TransparentAccount")
     assert s118_cls is not None
     s118_kws = [(kw.arg, kw.value.value) for kw in ast.walk(s118_cls) if isinstance(kw, ast.keyword) and isinstance(kw.value, ast.Constant)]
-    assert ("max_lines", 1) in s118_kws and ("strict_single_line", True) in s118_kws and ("max_lines", 2) not in s118_kws
+    s118_calls = repo_ast_cache.call_names(s118_cls)
+    assert (
+        (("max_lines", 1) in s118_kws and ("strict_single_line", True) in s118_kws)
+        or ("ar_body_line" in s118_calls and "ar_line" in s118_calls)
+    ) and ("max_lines", 2) not in s118_kws
     s69_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S69NineYears")
     assert s69_cls is not None
     s69_assigns = {t.id: n.value for n in ast.walk(s69_cls) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
@@ -1700,7 +1709,7 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
 
 def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast_cache):
     """Verify all 26 RETENTION_BEATS declare visual configs, zero imperative re-hooks, S10:أور, and construct() < 100 LOC."""
-    ch_cues, ret_beats_map, _ = qc_local._extract_drivers_pacing_metadata(repo_ast_cache.get_tree(DRIVERS_FILE))
+    ch_cues, ret_beats_map, _ = qc_delivery._extract_drivers_pacing_metadata(repo_ast_cache.get_tree(DRIVERS_FILE))
     all_beats = [b for beats in ret_beats_map.values() for b in beats]
     assert len(all_beats) == 26
     for b in all_beats:
@@ -1982,7 +1991,18 @@ def test_rebuilt_3d_props_and_rtl_layout_typography_contracts(repo_ast_cache):
     s74_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S74CourtCase")
     assert any(
         isinstance(n, ast.Call) and _call_name(n) == "balance_scale"
-        and any(k.arg == "show_pedestal" and isinstance(k.value, ast.Constant) and k.value.value is True for k in n.keywords)
+        and any(
+            k.arg == "show_pedestal" and isinstance(k.value, ast.Constant) and k.value.value is True
+            for k in (
+                list(n.keywords)
+                + [
+                    sk
+                    for nk in n.keywords
+                    if nk.arg == "spec" and isinstance(nk.value, ast.Call)
+                    for sk in nk.value.keywords
+                ]
+            )
+        )
         for n in ast.walk(s74_cls)
     )
 
@@ -2023,7 +2043,7 @@ def test_rebuilt_shots_rtl_typography_and_contrast_sweep(repo_ast_cache):
         for n in ast.walk(s37_cls)
     )
     assert any(
-        isinstance(n, ast.Call) and _call_name(n) == "fit_arabic_text"
+        isinstance(n, ast.Call) and _call_name(n) in {"fit_arabic_text", "ar_line"}
         and any(k.arg == "size" and isinstance(k.value, ast.Constant) and k.value.value == 24 for k in n.keywords)
         and any(k.arg == "weight" and isinstance(k.value, ast.Constant) and k.value.value == "Regular" for k in n.keywords)
         for n in ast.walk(s37_cls)
@@ -2080,7 +2100,6 @@ def test_rebuilt_shots_rtl_typography_and_contrast_sweep(repo_ast_cache):
 
 def test_all_chapters_monotonic_cue_order_and_rebuilt_shot_contracts(repo_ast_cache):
     """Static guard: every cued/show shot across all 14 chapters is monotonic and rebuilt shots keep sync contracts."""
-    from pipeline import qc_local
 
     drivers_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "drivers.py")
     ch_cues = {}
@@ -2089,7 +2108,7 @@ def test_all_chapters_monotonic_cue_order_and_rebuilt_shot_contracts(repo_ast_ca
             m = re.match(r"^CH(\d+)_WORD_CUES$", node.targets[0].id)
             if m:
                 ch_cues[f"ch{m.group(1)}"] = ast.literal_eval(node.value)
-    checked, viols = qc_local._audit_shot_cue_monotonicity(
+    checked, viols = qc_delivery._audit_shot_cue_monotonicity(
         CHAPTERS_DIR.parent, {"aligned": {}, "ch_cues": ch_cues}
     )
     assert checked > 0 and viols == [], f"Cue-order inversions detected: {viols}"

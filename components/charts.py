@@ -10,6 +10,7 @@ All colors are sourced from `components.tokens.C` and validated via
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 
 import numpy as np
@@ -37,7 +38,7 @@ from manim import (
 )
 
 from components.arabic import ar as _ar_core, ar_numeric_markup
-from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
+from components.badges import dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import (
     SAFE_CONTENT_WIDTH,
     LayoutOverflowError,
@@ -46,9 +47,9 @@ from components.layout import (
     fit as _fit_mob,
 )
 from components.three_d import (
-    _apply_level_tilt,
-    _faceted_prism,
-    _shade_hex_tone,
+    apply_level_tilt,
+    faceted_prism,
+    shade_hex_tone,
     block_3d,
     cylinder_3d,
     plinth_3d,
@@ -262,13 +263,13 @@ def _unshaded_sphere(radius: float, col: str, opacity: float):
     for quad in sph.submobjects:
         d = quad.get_center() - ctr
         light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
-        quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=opacity)
+        quad.set_fill(shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=opacity)
         quad.set_shade_in_3d(False)
     return sph
 
 
 def _build_progress_bar_geometry(eff_w, bar_h, bar_d, clamped, channel_color, rim_color, safe_fill, fill_op, tilt_deg):
-    track = _faceted_prism(
+    track = faceted_prism(
         [eff_w, bar_h, bar_d * 0.72], channel_color, fill_opacity=0.96,
         edge_color=rim_color, edge_stroke_width=1.4, edge_stroke_opacity=0.96,
     )
@@ -281,13 +282,13 @@ def _build_progress_bar_geometry(eff_w, bar_h, bar_d, clamped, channel_color, ri
     if clamped <= 1e-4:
         fill, bar_grp = VGroup(), VGroup(track, track_rim)
     else:
-        fill = _faceted_prism(
+        fill = faceted_prism(
             [max(0.06, eff_w * clamped), bar_h * 0.96, bar_d], safe_fill,
             fill_opacity=fill_op, edge_stroke_width=0.9, edge_stroke_opacity=0.84,
         ).align_to(track, RIGHT).set_y(track.get_center()[1])
         tag_ui_contrast(fill, role="progress_fill", check_fill=True)
         bar_grp = VGroup(track, track_rim, fill)
-    _apply_level_tilt(bar_grp, tilt_deg)
+    apply_level_tilt(bar_grp, tilt_deg)
     return track, track_rim, fill, bar_grp
 
 
@@ -350,7 +351,7 @@ def progress_bar_rtl(
         weight=eff_label_weight, bg=bg, max_lines=1, strict_single_line=True,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
-    fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
+    fill_op = 1.0 if tilt_deg else dark_ui_opacity(safe_fill, 0.98, bg=bg)
     track, track_rim, fill, bar_grp = _build_progress_bar_geometry(
         eff_w, max(0.07, float(height)), max(0.06, float(depth)), clamped, channel_color, rim_color, safe_fill, fill_op, tilt_deg
     )
@@ -377,10 +378,10 @@ def _horizontal_timeline_3d(
     n = len(parsed)
     safe_track, safe_border = _ui_color(rail_color, bg), _ui_color(C.BORDER, bg)
     label_fg, safe_accent = _text_color(C.CREAM, bg), _ui_color(accent, bg)
-    rail = _faceted_prism([width, 0.10, depth], safe_track, fill_opacity=1.0, edge_color=safe_border, edge_stroke_width=0.9, edge_stroke_opacity=0.82)
-    rail_trim = _faceted_prism(
+    rail = faceted_prism([width, 0.10, depth], safe_track, fill_opacity=1.0, edge_color=safe_border, edge_stroke_width=0.9, edge_stroke_opacity=0.82)
+    rail_trim = faceted_prism(
         [width * 0.98, 0.035, depth * 1.06], safe_accent, fill_opacity=1.0,
-        edge_color=_shade_hex_tone(safe_accent, 0.30), edge_stroke_width=0.8, edge_stroke_opacity=0.85,
+        edge_color=shade_hex_tone(safe_accent, 0.30), edge_stroke_width=0.8, edge_stroke_opacity=0.85,
     ).move_to([0.0, 0.055, 0.0])
     rail_grp = VGroup(rail, rail_trim)
     rail_grp._is_3d = True
@@ -404,9 +405,9 @@ def _horizontal_timeline_3d(
         node_pos = np.array([x, sign * (eff_pillar_h + 0.08), 0.0])
         pillars_grp.add(cylinder_3d(
             radius=0.045, height=eff_pillar_h, color=node_col, direction=UP,
-            fill_opacity=_dark_ui_opacity(node_col, 0.94, bg=bg), resolution=(1, 14), bg=bg,
+            fill_opacity=dark_ui_opacity(node_col, 0.94, bg=bg), resolution=(1, 14), bg=bg,
         ).move_to([x, sign * (eff_pillar_h / 2.0 + 0.08), 0.0]))
-        node = _unshaded_sphere(0.12, node_col, _dark_ui_opacity(node_col, 0.98, bg=bg)).move_to(node_pos)
+        node = _unshaded_sphere(0.12, node_col, dark_ui_opacity(node_col, 0.98, bg=bg)).move_to(node_pos)
         nodes_grp.add(node)
         conn = Line3D(start=np.array([x, sign * 0.08, 0.0]), end=node_pos, thickness=0.018, color=safe_border)
         conn.set_shade_in_3d(False)
@@ -416,7 +417,7 @@ def _horizontal_timeline_3d(
 
     geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp).move_to([0.0, 0.0, 0.0])
     if tilt_deg is not None and abs(float(tilt_deg)) > 1e-6:
-        _apply_level_tilt(geom_grp, float(tilt_deg))
+        apply_level_tilt(geom_grp, float(tilt_deg))
     for node, above, lbl_grp in label_specs:
         lbl_grp.next_to(node, UP if above else DOWN, buff=0.22).set_z(depth * 0.70)
         lbl_grp.set_shade_in_3d(False)
@@ -443,7 +444,7 @@ def _shaded_timeline_sphere(col: str, node_op: float):
     for quad in node.submobjects:
         d = quad.get_center() - ctr
         light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
-        quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=node_op)
+        quad.set_fill(shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=node_op)
         quad.set_shade_in_3d(False)
     node._is_3d = True
     return node
@@ -454,11 +455,11 @@ def _vertical_timeline_rail(node_mobs: list, rail_x: float, safe_rail: str, rail
     if len(node_mobs) < 2:
         return VGroup()
     top_y, bot_y = float(node_mobs[0].get_center()[1]), float(node_mobs[-1].get_center()[1])
-    rail = _faceted_prism(
+    rail = faceted_prism(
         [0.07, max(0.20, abs(top_y - bot_y)), rail_d * 0.60],
         safe_rail,
-        fill_opacity=_dark_ui_opacity(safe_rail, 0.92, bg=bg),
-        edge_color=_shade_hex_tone(safe_rail, 0.28),
+        fill_opacity=dark_ui_opacity(safe_rail, 0.92, bg=bg),
+        edge_color=shade_hex_tone(safe_rail, 0.28),
         edge_stroke_width=0.8,
         edge_stroke_opacity=0.82,
     ).move_to([rail_x, (top_y + bot_y) / 2.0, -rail_d * 0.25])
@@ -504,7 +505,7 @@ def timeline_nodes_rtl(
     rail_d = max(0.14, float(depth))
 
     for tag, label, col in parsed:
-        node = _shaded_timeline_sphere(col, _dark_ui_opacity(col, 0.98, bg=bg))
+        node = _shaded_timeline_sphere(col, dark_ui_opacity(col, 0.98, bg=bg))
         txt = _build_timeline_label(
             tag, label, col,
             max_width=text_max_w, tag_size=safe_tag_pt, label_size=safe_lbl_pt,
@@ -675,7 +676,7 @@ def gauge_rtl(
         color=color, track_color=track_color, center_label=None, subtitle=None, clockwise=True, tilt_deg=None,
     )
     ring_grp = VGroup(g3d.track, g3d.arc, g3d.core)
-    _apply_level_tilt(ring_grp, tilt_deg)
+    apply_level_tilt(ring_grp, tilt_deg)
     front_z = ring_grp.get_z() + ring_grp.depth / 2.0 + 0.08
 
     val_mob, lbl_pt = _build_gauge_readout(
@@ -845,56 +846,78 @@ def _speedometer_needle(frac: float, center: np.ndarray, scale_f: float, start_r
     )
 
 
+@dataclass(frozen=True)
+class GaugeSpec:
+    """Typed configuration spec for ``speedometer_gauge``."""
+
+    max_value: float = 100.0
+    value_text: str | None = None
+    is_percent: bool = True
+    radius: float | None = None
+    size: str = "hero"
+    arc_span_deg: float = 210.0
+    color: str = C.GOLD
+    track_color: str = C.BORDER
+    needle_color: str = C.CREAM
+    value_size: int | None = None
+    value_weight: str | None = None
+    label_size: int | None = None
+    label_weight: str = "Regular"
+    label_position: str = "below"
+    label_buff: float = 0.28
+    label_max_width: float | None = None
+    show_ticks: bool = True
+    major_ticks: int = 5
+    minor_per_segment: int = 1
+    bg: str = C.BG
+    start_at_zero: bool = False
+
+
 def speedometer_gauge(
     value,
     label=None,
     *,
-    max_value=100.0,
-    value_text=None,
-    is_percent=True,
-    radius=None,
-    size="hero",
-    arc_span_deg=210.0,
-    color=C.GOLD,
-    track_color=C.BORDER,
-    needle_color=C.CREAM,
-    value_size=None,
-    value_weight=None,
-    label_size=None,
-    label_weight="Regular",
-    label_position="below",
-    label_buff=0.28,
-    label_max_width=None,
-    show_ticks=True,
-    major_ticks=5,
-    minor_per_segment=1,
-    bg=C.BG,
-    start_at_zero=False,
+    spec: GaugeSpec | None = None,
+    max_value: float | None = None,
+    size: str | None = None,
+    color: str | None = None,
+    value_text: str | None = None,
+    is_percent: bool | None = None,
 ):
     """Open speedometer/acceleration arc gauge (`180°–220°`) with moving needle, ticks, and readout."""
-    preset = str(size or "hero").strip().lower()
+    cfg = spec or GaugeSpec()
+    eff_max_value = cfg.max_value if max_value is None else max_value
+    eff_size = cfg.size if size is None else size
+    eff_color = cfg.color if color is None else color
+    eff_value_text = cfg.value_text if value_text is None else value_text
+    eff_is_percent = cfg.is_percent if is_percent is None else is_percent
+
+    preset = str(eff_size or "hero").strip().lower()
     default_r, default_val_pt, default_lbl_pt = (1.12, 46, SIZE.body) if preset == "compact" else (1.85, 66, SIZE.body)
-    outer_r = float(radius) if radius is not None else float(default_r)
+    outer_r = float(cfg.radius) if cfg.radius is not None else float(default_r)
     inner_r = max(0.45, outer_r - max(0.10, min(0.16, outer_r * 0.09)))
     hub_r = max(0.075, min(0.13, outer_r * 0.075))
     needle_len, tail_len, needle_half_w = inner_r * 0.92, hub_r * 0.85, max(0.024, outer_r * 0.024)
 
-    span_deg = max(180.0, min(220.0, float(arc_span_deg)))
+    span_deg = max(180.0, min(220.0, float(cfg.arc_span_deg)))
     start_rad, span_rad = math.radians(90.0 - span_deg / 2.0), math.radians(span_deg)
-    max_v = max(float(max_value), 1e-6)
+    max_v = max(float(eff_max_value), 1e-6)
     target_frac = max(0.0, min(1.0, float(value) / max_v))
-    init_frac = 0.0 if start_at_zero else target_frac
+    init_frac = 0.0 if cfg.start_at_zero else target_frac
 
-    safe_arc_color = _ui_color(color or C.GOLD, bg)
-    rim_color, channel_color = _ui_color(C.BORDER if track_color is None else str(track_color), bg), C.SURFACE_DEEP
-    safe_needle = ensure_contrast(needle_color or C.CREAM, bg, large=True)
-    val_fg, lbl_fg = _text_color(safe_arc_color, bg, large=True), _text_color(C.CREAM, bg)
+    safe_arc_color = _ui_color(eff_color or C.GOLD, cfg.bg)
+    rim_color, channel_color = _ui_color(C.BORDER if cfg.track_color is None else str(cfg.track_color), cfg.bg), C.SURFACE_DEEP
+    safe_needle = ensure_contrast(cfg.needle_color or C.CREAM, cfg.bg, large=True)
+    val_fg, lbl_fg = _text_color(safe_arc_color, cfg.bg, large=True), _text_color(C.CREAM, cfg.bg)
 
     track_arc = AnnularSector(
         inner_radius=inner_r, outer_radius=outer_r, angle=span_rad, start_angle=start_rad,
         fill_color=channel_color, fill_opacity=0.96, stroke_color=rim_color, stroke_width=1.6, stroke_opacity=0.95,
     )
-    ticks_grp = _speedometer_build_ticks(outer_r, start_rad, span_rad, show_ticks=show_ticks, major_ticks=major_ticks, minor_per_segment=minor_per_segment)
+    ticks_grp = _speedometer_build_ticks(
+        outer_r, start_rad, span_rad,
+        show_ticks=cfg.show_ticks, major_ticks=cfg.major_ticks, minor_per_segment=cfg.minor_per_segment,
+    )
     hub_outer = Circle(radius=hub_r, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=0)
     hub_grp = VGroup(hub_outer, Circle(radius=hub_r * 0.46, fill_color=safe_arc_color, fill_opacity=1.0, stroke_width=0))
     base_hub_w = max(float(hub_outer.width), 1e-6)
@@ -902,12 +925,17 @@ def speedometer_gauge(
     origin_pt = np.array([0.0, 0.0, 0.0])
     active_arc = _speedometer_active_arc(init_frac, origin_pt, 1.0, inner_r, outer_r, start_rad, span_rad, safe_arc_color)
     needle = _speedometer_needle(init_frac, origin_pt, 1.0, start_rad, span_rad, needle_len, tail_len, needle_half_w, safe_needle)
-    val_pt, lbl_pt = enforce_typography_hierarchy(value_size if value_size is not None else default_val_pt, label_size if label_size is not None else default_lbl_pt, min_step=8)
+    val_pt, lbl_pt = enforce_typography_hierarchy(
+        cfg.value_size if cfg.value_size is not None else default_val_pt,
+        cfg.label_size if cfg.label_size is not None else default_lbl_pt,
+        min_step=8,
+    )
     readout, lbl_mob, lbl_pad = _speedometer_build_readout_and_label(
-        float(value), label, value_text=value_text, is_percent=is_percent,
+        float(value), label, value_text=eff_value_text, is_percent=eff_is_percent,
         outer_r=outer_r, hub_r=hub_r, span_deg=span_deg, val_pt=val_pt, lbl_pt=lbl_pt,
-        val_fg=val_fg, lbl_fg=lbl_fg, value_weight=value_weight, label_weight=label_weight,
-        label_position=label_position, label_buff=label_buff, label_max_width=label_max_width, bg=bg, dial_ref=Group(track_arc, ticks_grp, hub_grp),
+        val_fg=val_fg, lbl_fg=lbl_fg, value_weight=cfg.value_weight, label_weight=cfg.label_weight,
+        label_position=cfg.label_position, label_buff=cfg.label_buff, label_max_width=cfg.label_max_width,
+        bg=cfg.bg, dial_ref=Group(track_arc, ticks_grp, hub_grp),
     )
 
     gauge = Group(*[p for p in (track_arc, active_arc, ticks_grp, needle, hub_grp, readout, lbl_mob, lbl_pad) if p is not None])
@@ -917,9 +945,20 @@ def speedometer_gauge(
         clamped = max(0.0, min(1.0, float(frac)))
         ctr, sc = hub_outer.get_center().copy(), float(hub_outer.width) / base_hub_w
         tracker.set_value(clamped)
-        active_arc.become(_speedometer_active_arc(clamped, ctr, sc, inner_r, outer_r, start_rad, span_rad, safe_arc_color))
-        needle.become(_speedometer_needle(clamped, ctr, sc, start_rad, span_rad, needle_len, tail_len, needle_half_w, safe_needle))
-        gauge.current_fraction, gauge.needle_angle_rad = clamped, start_rad + clamped * span_rad
+        arc_geom = _speedometer_active_arc(clamped, ctr, sc, inner_r, outer_r, start_rad, span_rad, safe_arc_color)
+        active_arc.set_points(arc_geom.points)
+        active_arc.set_fill(safe_arc_color, opacity=1.0 if clamped > 1e-4 else 0.0)
+        theta = start_rad + clamped * span_rad
+        u_dir = np.array([math.cos(theta), math.sin(theta), 0.0])
+        u_perp = np.array([-math.sin(theta), math.cos(theta), 0.0])
+        pts = [
+            ctr + u_dir * (needle_len * sc),
+            ctr + u_perp * (needle_half_w * sc),
+            ctr - u_dir * (tail_len * sc),
+            ctr - u_perp * (needle_half_w * sc),
+        ]
+        needle.set_points_as_corners([*pts, pts[0]])
+        gauge.current_fraction, gauge.needle_angle_rad = clamped, theta
         return gauge
 
     gauge.track, gauge.arc, gauge.ticks = track_arc, active_arc, ticks_grp
@@ -944,18 +983,20 @@ def animate_speedometer_gauge(
     run_time: float = 1.4,
     rate_func=EASE.expressive,
 ):
-    """Return a smooth Manim animation sweeping `speedometer_gauge` needle & active arc from
-    `start_value` (default 0) to `target_value` (default `gauge.target_value`)."""
+    """Return a smooth Manim animation sweeping `speedometer_gauge` needle & active arc via `gauge.tracker`."""
     max_v = max(float(getattr(gauge, "max_value", 100.0)), 1e-6)
     s_frac = max(0.0, min(1.0, float(start_value) / max_v))
     t_val = float(getattr(gauge, "target_value", max_v)) if target_value is None else float(target_value)
     t_frac = max(0.0, min(1.0, t_val / max_v))
     gauge.set_fraction(s_frac)
+    tracker = gauge.tracker
 
-    def _sweep(mob, alpha: float):
-        mob.set_fraction(s_frac + (t_frac - s_frac) * float(alpha))
+    def _sweep_tracker(trk, alpha: float):
+        frac = s_frac + (t_frac - s_frac) * float(alpha)
+        trk.set_value(frac)
+        gauge.set_fraction(frac)
 
-    return UpdateFromAlphaFunc(gauge, _sweep, run_time=float(run_time), rate_func=rate_func)
+    return UpdateFromAlphaFunc(tracker, _sweep_tracker, run_time=float(run_time), rate_func=rate_func)
 
 
 def fixed_slot_timeline_rtl(
@@ -1115,35 +1156,45 @@ def aligned_meter_table_rtl(
     return table
 
 
+@dataclass(frozen=True)
+class TowerSpec:
+    """Typed configuration spec for ``towers_3d_rtl``."""
+
+    max_value: float | None = None
+    max_height: float = 2.48
+    min_height: float = 0.24
+    tower_width: float = 0.68
+    tower_depth: float = 0.38
+    buff: float = 0.38
+    plinth_color: str = C.GOLD
+    plinth_width: float | None = None
+    plinth_height: float = 0.14
+    plinth_depth: float = 0.44
+    tilt_deg: tuple[float, float] = (16, 0)
+    label_size: int = 38
+    label_scale: float = 0.80
+    label_weight: str = "Regular"
+    label_max_width: float | None = None
+    label_is_arabic: bool = False
+    show_trend_arrow: bool = False
+    trend_color: str | None = None
+    bg: str = C.BG
+
+
 def towers_3d_rtl(
     items,
     *,
+    spec: TowerSpec | None = None,
     max_value: float | None = None,
-    max_height: float = 2.48,
-    min_height: float = 0.24,
-    tower_width: float = 0.68,
-    tower_depth: float = 0.38,
-    buff: float = 0.38,
-    plinth_color: str = C.GOLD,
-    plinth_width: float | None = None,
-    plinth_height: float = 0.14,
-    plinth_depth: float = 0.44,
-    tilt_deg=(16, 0),
-    label_size: int = 38,
-    label_scale: float = 0.80,
-    label_weight: str = "Regular",
-    label_max_width: float | None = None,
-    label_is_arabic: bool = False,
-    show_trend_arrow: bool = False,
-    trend_color: str | None = None,
-    bg: str = C.BG,
+    max_height: float | None = None,
+    plinth_color: str | None = None,
 ) -> VGroup:
-    """Shared RTL 3D tower progression builder arranging towers right-to-left (`arrange(LEFT, ...)`).
+    """Shared RTL 3D tower progression builder arranging towers right-to-left (`arrange(LEFT, ...)`)."""
+    cfg = spec or TowerSpec()
+    eff_max_val = cfg.max_value if max_value is None else max_value
+    eff_max_h = cfg.max_height if max_height is None else max_height
+    eff_plinth_color = cfg.plinth_color if plinth_color is None else plinth_color
 
-    - `items[0]` is placed rightmost and `items[-1]` leftmost for natural Arabic RTL reading order.
-    - Heights scale strictly proportionally to numeric values against `max_value` (with `min_height` floor).
-    - Optional RTL trend arrow runs right-to-left from `items[0]` to `items[-1]`.
-    """
     specs = list(items)
     if not specs:
         raise ValueError("towers_3d_rtl requires at least one tower item")
@@ -1154,70 +1205,70 @@ def towers_3d_rtl(
             lbl = str(sp.get("label", ""))
             col = str(sp.get("color", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]))
             lcol = str(sp.get("label_color", col))
-            tw = float(sp.get("width", tower_width))
+            tw = float(sp.get("width", cfg.tower_width))
             fop = float(sp.get("fill_opacity", 0.94))
-            lsc = float(sp.get("label_scale", label_scale))
-            lsize = int(sp.get("label_size", label_size))
+            lsc = float(sp.get("label_scale", cfg.label_scale))
+            lsize = int(sp.get("label_size", cfg.label_size))
         else:
             val = float(sp[0])
             lbl = str(sp[1])
             col = str(sp[2])
             lcol = str(sp[3]) if len(sp) > 3 and sp[3] is not None else col
-            tw = float(sp[4]) if len(sp) > 4 and sp[4] is not None else float(tower_width)
+            tw = float(sp[4]) if len(sp) > 4 and sp[4] is not None else float(cfg.tower_width)
             fop = float(sp[5]) if len(sp) > 5 and sp[5] is not None else 0.94
-            lsc = float(label_scale)
-            lsize = int(label_size)
+            lsc = float(cfg.label_scale)
+            lsize = int(cfg.label_size)
         parsed.append((val, lbl, col, lcol, tw, fop, lsc, lsize))
 
-    scale_max = float(max_value) if max_value is not None else max((p[0] for p in parsed), default=1.0)
+    scale_max = float(eff_max_val) if eff_max_val is not None else max((p[0] for p in parsed), default=1.0)
     scale_max = max(scale_max, 1e-6)
     tower_mobs = []
     for val, _lbl, col, _lcol, tw, fop, _lsc, _lsize in parsed:
         ratio = max(0.0, val / scale_max)
-        h = max(float(min_height), float(max_height) * ratio)
+        h = max(float(cfg.min_height), float(eff_max_h) * ratio)
         tower_mobs.append(
             tower_3d(
                 height=h,
                 width=tw,
-                depth=float(tower_depth),
-                color=_ui_color(col, bg),
+                depth=float(cfg.tower_depth),
+                color=_ui_color(col, cfg.bg),
                 fill_opacity=fop,
-                tilt_deg=tilt_deg,
-                bg=bg,
+                tilt_deg=cfg.tilt_deg,
+                bg=cfg.bg,
             )
         )
-    towers = VGroup(*tower_mobs).arrange(LEFT, buff=float(buff), aligned_edge=DOWN)
-    eff_plinth_w = float(plinth_width) if plinth_width is not None else max(2.80, float(towers.width) + 0.56)
-    safe_plinth_col = _ui_color(plinth_color, bg)
+    towers = VGroup(*tower_mobs).arrange(LEFT, buff=float(cfg.buff), aligned_edge=DOWN)
+    eff_plinth_w = float(cfg.plinth_width) if cfg.plinth_width is not None else max(2.80, float(towers.width) + 0.56)
+    safe_plinth_col = _ui_color(eff_plinth_color, cfg.bg)
     plinth = plinth_3d(
         width=eff_plinth_w,
         color=safe_plinth_col,
-        height=float(plinth_height),
-        depth=float(plinth_depth),
+        height=float(cfg.plinth_height),
+        depth=float(cfg.plinth_depth),
         fill_opacity=0.86,
-        tilt_deg=tilt_deg,
-        bg=bg,
+        tilt_deg=cfg.tilt_deg,
+        bg=cfg.bg,
     ).next_to(towers, DOWN, buff=0.04)
 
     label_mobs = []
     for t_mob, (_val, lbl, _col, lcol, tw, _fop, lsc, lsize) in zip(tower_mobs, parsed):
         if not lbl:
             continue
-        if label_is_arabic:
-            mw = float(label_max_width) if label_max_width is not None else max(1.30, tw + float(buff) * 0.72)
+        if cfg.label_is_arabic:
+            mw = float(cfg.label_max_width) if cfg.label_max_width is not None else max(1.30, tw + float(cfg.buff) * 0.72)
             lm = fit_arabic_text(
                 lbl,
                 max_width=mw,
                 size=lsize,
-                color=_text_color(lcol, bg),
-                bg=bg,
+                color=_text_color(lcol, cfg.bg),
+                bg=cfg.bg,
                 max_lines=1,
                 aligned_edge=ORIGIN,
                 strict_single_line=True,
-                weight=label_weight,
+                weight=cfg.label_weight,
             )
         else:
-            lm = bignum(lbl, size=lsize, color=_text_color(lcol, bg), bg=bg)
+            lm = bignum(lbl, size=lsize, color=_text_color(lcol, cfg.bg), bg=cfg.bg)
             if abs(lsc - 1.0) > 1e-4:
                 scale_with_font_tracking(lm, lsc, base_font_size=lsize)
         lm.next_to(t_mob, UP, buff=0.12)
@@ -1225,8 +1276,8 @@ def towers_3d_rtl(
 
     parts = [plinth, towers, *label_mobs]
     trend = None
-    if show_trend_arrow and len(tower_mobs) >= 2:
-        t_col = _ui_color(trend_color or plinth_color, bg)
+    if cfg.show_trend_arrow and len(tower_mobs) >= 2:
+        t_col = _ui_color(cfg.trend_color or eff_plinth_color, cfg.bg)
         start_anchor = label_mobs[0] if len(label_mobs) == len(tower_mobs) else tower_mobs[0]
         end_anchor = label_mobs[-1] if len(label_mobs) == len(tower_mobs) else tower_mobs[-1]
         trend = Arrow(
@@ -1255,9 +1306,11 @@ __all__ = [
     "timeline_nodes_rtl",
     "fixed_slot_timeline_rtl",
     "aligned_meter_table_rtl",
+    "TowerSpec",
     "towers_3d_rtl",
     "bar_chart_rtl",
     "gauge_rtl",
+    "GaugeSpec",
     "speedometer_gauge",
     "animate_speedometer_gauge",
 ]

@@ -168,10 +168,13 @@ def scan_editorial_policy_text(
             hits.append(f"{prefix}Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
     m_brand = FORBIDDEN_BRAND_TRANSLITERATIONS_RE.search(no_urls)
     if m_brand:
-        hits.append(
-            f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
-            "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
-        )
+        guidance = ""
+        if isinstance(editorial_rules, Mapping):
+            guidance = str(editorial_rules.get("brand_transliteration_guidance") or "").strip()
+        elif editorial_rules is not None:
+            guidance = str(getattr(editorial_rules, "brand_transliteration_guidance", "") or "").strip()
+        suffix = f" ({guidance})" if guidance else " (use canonical official brand spelling)"
+        hits.append(f"{prefix}forbidden brand transliteration {m_brand.group(0)!r}{suffix}")
     if not is_ascii:
         m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
         if m_joined:
@@ -3255,39 +3258,13 @@ def _qcc_check_stem_duration_parity(
                 )
 
 
-def audit_dubbing_stems(
-    stems_dir,
+def _qcc_probe_dubbing_stems(
+    wav_files: list[Path],
+    _probe,
     *,
-    require_stems=False,
-    probe_fn=None,
-    loudness_fn=None,
-    expected_duration_s: float | None = None,
-    max_duration_drift_s: float = 0.017,
-):
-    """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, duration parity, loudness, and true peak.
-
-    - 0 WAV stems on disk + require_stems=False -> ok=True, status='SKIPPED_MISSING' (never 'PASS').
-    - 0 WAV stems on disk + require_stems=True  -> ok=False, status='MISSING' (hard-fail).
-    - >=1 WAV stems on disk -> require all three canonical stems (`dialogue_ar_iq.wav`,
-      `me_stem_48khz.wav`, `sfx_bus_48khz.wav`), strict 48 kHz 2-channel 24-bit PCM (`pcm_s24le`),
-      duration parity (`<= max_duration_drift_s`, default `0.017s`),
-      dialogue loudness (`-14.0 +/- 1.0 LUFS`), `<= -1.0 dBTP` true peak on every non-silent stem,
-      and WCAG 2.2 AAA SC 1.4.7 speech separation (`>= 20.0 dB`).
-    """
-    stems_path = Path(stems_dir)
-    wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
-    if not wav_files:
-        return {
-            "ok": not require_stems,
-            "status": "MISSING" if require_stems else "SKIPPED_MISSING",
-            "checked_count": 0,
-            "stems_dir": str(stems_path),
-            "violations": [f"Missing required dubbing stem: {name}" for name in REQUIRED_DUBBING_STEMS] if require_stems else [],
-        }
-
-    _probe, _measure = probe_fn or probe, loudness_fn or measure_loudness
-    enforce_duration = (probe_fn is None) or (expected_duration_s is not None)
-    violations: list[str] = []
+    enforce_duration: bool,
+    violations: list[str],
+) -> tuple[dict[str, Path], dict[str, float]]:
     stems_by_name: dict[str, Path] = {}
     stem_durations: dict[str, float] = {}
     for wav in wav_files:
@@ -3297,7 +3274,9 @@ def audit_dubbing_stems(
             if not au:
                 violations.append(f"{wav.name}: missing audio stream")
                 continue
-            codec, sr, ch = str(au.get("codec_name") or "").lower(), str(au.get("sample_rate") or ""), safe_int(au.get("channels"))
+            codec = str(au.get("codec_name") or "").lower()
+            sr = str(au.get("sample_rate") or "")
+            ch = safe_int(au.get("channels"))
             if codec != "pcm_s24le":
                 violations.append(f"{wav.name}: codec={codec!r} != 'pcm_s24le' (expected strict 24-bit 48 kHz stereo PCM WAV)")
             if sr != "48000":
@@ -3313,15 +3292,15 @@ def audit_dubbing_stems(
                 violations.append(f"{wav.name}: missing or invalid duration (expected 48 kHz master duration parity)")
         except Exception as exc:
             violations.append(f"{wav.name}: probe error: {exc}")
+    return stems_by_name, stem_durations
 
-    _qcc_check_stem_duration_parity(
-        stem_durations,
-        expected_duration_s=expected_duration_s,
-        max_duration_drift_s=max_duration_drift_s,
-        violations=violations,
-    )
-    violations.extend(f"Missing required dubbing stem: {r}" for r in REQUIRED_DUBBING_STEMS if r not in stems_by_name)
 
+def _qcc_audit_dubbing_loudness(
+    stems_by_name: dict[str, Path],
+    _measure,
+    *,
+    violations: list[str],
+) -> None:
     dlg_lufs: float | None = None
     dlg_silent = True
     if "dialogue_ar_iq.wav" in stems_by_name:
@@ -3358,6 +3337,42 @@ def audit_dubbing_stems(
         except Exception as exc:
             violations.append(f"{stem_name}: loudness error: {exc}")
 
+
+def audit_dubbing_stems(
+    stems_dir,
+    *,
+    require_stems=False,
+    probe_fn=None,
+    loudness_fn=None,
+    expected_duration_s: float | None = None,
+    max_duration_drift_s: float = 0.017,
+):
+    """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, duration parity, loudness, and true peak."""
+    stems_path = Path(stems_dir)
+    wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
+    if not wav_files:
+        return {
+            "ok": not require_stems,
+            "status": "MISSING" if require_stems else "SKIPPED_MISSING",
+            "checked_count": 0,
+            "stems_dir": str(stems_path),
+            "violations": [f"Missing required dubbing stem: {name}" for name in REQUIRED_DUBBING_STEMS] if require_stems else [],
+        }
+
+    _probe, _measure = probe_fn or probe, loudness_fn or measure_loudness
+    enforce_duration = (probe_fn is None) or (expected_duration_s is not None)
+    violations: list[str] = []
+    stems_by_name, stem_durations = _qcc_probe_dubbing_stems(
+        wav_files, _probe, enforce_duration=enforce_duration, violations=violations,
+    )
+    _qcc_check_stem_duration_parity(
+        stem_durations,
+        expected_duration_s=expected_duration_s,
+        max_duration_drift_s=max_duration_drift_s,
+        violations=violations,
+    )
+    violations.extend(f"Missing required dubbing stem: {r}" for r in REQUIRED_DUBBING_STEMS if r not in stems_by_name)
+    _qcc_audit_dubbing_loudness(stems_by_name, _measure, violations=violations)
     return {"ok": not violations, "status": "PASS" if not violations else "FAIL", "checked_count": len(wav_files), "stems_dir": str(stems_path), "violations": violations}
 
 

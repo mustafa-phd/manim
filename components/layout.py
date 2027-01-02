@@ -4,6 +4,9 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+from __future__ import annotations
+
+from dataclasses import dataclass
 import math
 
 import numpy as np
@@ -29,7 +32,7 @@ from manim import (
 )
 
 from components.arabic import (
-    _default_kufi_weight,
+    default_kufi_weight,
     ar,
     ar_body_line,
     ar_decimal_number,
@@ -188,7 +191,7 @@ def _is_leaf_text_mobject(mob) -> bool:
     return is_text_mobject(mob, text_types=(Text, MarkupText), check_multiline=True)
 
 
-def _collect_reveal_parts(mob) -> tuple[list, list]:
+def collect_reveal_parts(mob) -> tuple[list, list]:
     """Classify children of `mob` into `(text_children, accent_children)` for semantic reveal."""
     if mob is None:
         return [], []
@@ -207,7 +210,7 @@ def _collect_reveal_parts(mob) -> tuple[list, list]:
         if _is_leaf_text_mobject(child) or getattr(child, "_is_header_text", False):
             text_parts.append(child)
         elif isinstance(child, (VGroup, Group)) and getattr(child, "submobjects", None):
-            sub_texts, sub_accents = _collect_reveal_parts(child)
+            sub_texts, sub_accents = collect_reveal_parts(child)
             if sub_texts:
                 text_parts.extend(sub_texts)
                 accent_parts.extend(sub_accents)
@@ -284,7 +287,7 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         else:
             scene.play(*anims, run_time=rt, rate_func=EASE.enter)
 
-    text_parts, accent_parts = _collect_reveal_parts(mob)
+    text_parts, accent_parts = collect_reveal_parts(mob)
     if not text_parts:
         _play_with_drift(pop_in(mob, shift=UP * 0.18), rt=0.6)
         return
@@ -355,7 +358,7 @@ def labeled_visual(visual, label, *, buff: float = 0.22, position: str = "below"
     return grp
 
 
-def _resolve_primary_visual_target(mob):
+def resolve_primary_visual_target(mob):
     """Return a primary visual sub-target (e.g. `gauge.ring`, `labeled_visual.visual`, or `portrait`) if distinct."""
     if mob is None:
         return None
@@ -366,7 +369,7 @@ def _resolve_primary_visual_target(mob):
     return None
 
 
-def _align_opposite_y(right_mob, left_mob, align_y_target) -> None:
+def align_opposite_y(right_mob, left_mob, align_y_target) -> None:
     """Vertically center the opposite column to `align_y_target.get_y()`."""
     if align_y_target is None:
         return
@@ -771,9 +774,9 @@ def split_columns(
     if len(cols) == 2:
         eff_target = align_y_target
         if eff_target is None and not has_pairs and not align_headings and (aligned_edge is None or aligned_edge is ORIGIN):
-            eff_target = _resolve_primary_visual_target(cols[0]) or _resolve_primary_visual_target(cols[1])
+            eff_target = resolve_primary_visual_target(cols[0]) or resolve_primary_visual_target(cols[1])
         if eff_target is not None:
-            _align_opposite_y(cols[0], cols[1], eff_target)
+            align_opposite_y(cols[0], cols[1], eff_target)
     if align_headings and len(cols) >= 2:
         heads = [h for c in cols if (h := _extract_column_slot(c, ("title_mob", "title", "heading"))) is not None]
         if len(heads) == len(cols):
@@ -1037,7 +1040,7 @@ def scaled_ar_label(
 ) -> VGroup:
     """Canonical single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
     eff_size = max(MIN_FONT_SIZE, int(size)) if enforce_min_floor else int(size)
-    eff_weight = weight if weight is not None else _default_kufi_weight(eff_size, role=role)
+    eff_weight = weight if weight is not None else default_kufi_weight(eff_size, role=role)
     safe_col = _text_color(color, bg)
     if fit_via_scale:
         base_pt = max(MIN_FONT_SIZE, eff_size)
@@ -1102,7 +1105,7 @@ def scaled_bullet_line(
 ) -> VGroup:
     """Canonical single-line RTL editorial bullet with proportional dot marker."""
     dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
-    eff_weight = weight if weight is not None else _default_kufi_weight(size, role=role)
+    eff_weight = weight if weight is not None else default_kufi_weight(size, role=role)
     lbl = scaled_ar_label(
         text, size=size, color=color, max_width=max_width - text_pad,
         alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=eff_weight, role=role,
@@ -1231,44 +1234,53 @@ def _balance_scale_beam_rig(
     return rig
 
 
+@dataclass(frozen=True)
+class ScaleSpec:
+    """Typed configuration spec for ``balance_scale``."""
+
+    beam_half_width: float = 0.56
+    pillar_height: float = 2.25
+    base_style: str = "trapezoid"
+    tilt_rad: float = 0.0
+    tilt_dy: float = 0.16
+    pan_radius: float = 0.22
+    pan_drop: float = 0.48
+    left_color: str = C.CORAL
+    right_color: str = C.TEAL
+    beam_color: str = C.GOLD
+    pivot_fill: str = C.PANEL_DARK
+    pivot_radius: float = 0.15
+    cord_style: str = "single"
+    show_dots: bool = True
+    show_pedestal: bool = False
+    pedestal_bottom_y: float | None = None
+
+
 def balance_scale(
     *,
-    beam_half_width: float = 0.56,
-    pillar_height: float = 2.25,
-    base_style: str = "trapezoid",
-    tilt_rad: float = 0.0,
-    tilt_dy: float = 0.16,
-    pan_radius: float = 0.22,
-    pan_drop: float = 0.48,
-    left_color: str = C.CORAL,
-    right_color: str = C.TEAL,
-    beam_color: str = C.GOLD,
-    pivot_fill: str = C.PANEL_DARK,
-    pivot_radius: float = 0.15,
-    cord_style: str = "single",
-    show_dots: bool = True,
+    spec: ScaleSpec | None = None,
     left_anchor=None,
     right_anchor=None,
     beam_y: float | None = None,
-    show_pedestal: bool = False,
-    pedestal_bottom_y: float | None = None,
     lint_ignore: bool = False,
 ) -> VGroup:
     """Shared geometric balance scale builder (beam-rig mode or pedestal mode)."""
+    cfg = spec or ScaleSpec()
     if left_anchor is not None and right_anchor is not None:
         rig = _balance_scale_beam_rig(
-            left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color,
-            show_pedestal=show_pedestal, pedestal_bottom_y=pedestal_bottom_y,
+            left_anchor, right_anchor, beam_y, cfg.beam_color, cfg.pivot_fill,
+            cfg.pivot_radius, cfg.left_color, cfg.right_color,
+            show_pedestal=cfg.show_pedestal, pedestal_bottom_y=cfg.pedestal_bottom_y,
         )
         return mark_lint_ignore(rig) if lint_ignore else rig
 
-    if base_style == "bar":
-        base = RoundedRectangle(corner_radius=0.05, width=1.60, height=0.16, fill_color=beam_color, fill_opacity=0.95, stroke_width=0)
-        pillar = Rectangle(width=0.18, height=pillar_height, fill_color=beam_color, fill_opacity=0.95, stroke_width=0).next_to(base, UP, buff=0)
-        pivot = Circle(radius=max(0.13, pivot_radius), fill_color=pivot_fill, fill_opacity=1.0, stroke_color=beam_color, stroke_width=3.6).align_to(pillar, UP)
+    if cfg.base_style == "bar":
+        base = RoundedRectangle(corner_radius=0.05, width=1.60, height=0.16, fill_color=cfg.beam_color, fill_opacity=0.95, stroke_width=0)
+        pillar = Rectangle(width=0.18, height=cfg.pillar_height, fill_color=cfg.beam_color, fill_opacity=0.95, stroke_width=0).next_to(base, UP, buff=0)
+        pivot = Circle(radius=max(0.13, cfg.pivot_radius), fill_color=cfg.pivot_fill, fill_opacity=1.0, stroke_color=cfg.beam_color, stroke_width=3.6).align_to(pillar, UP)
     else:
         pillar = tag_ui_contrast(
-            Rectangle(width=0.16, height=pillar_height, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=beam_color, stroke_width=1.8),
+            Rectangle(width=0.16, height=cfg.pillar_height, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=cfg.beam_color, stroke_width=1.8),
             check_stroke=True,
         )
         p_bot = float(pillar.get_bottom()[1])
@@ -1277,37 +1289,37 @@ def balance_scale(
             [0.72, p_bot - 0.24, 0.0],
             [0.46, p_bot, 0.0],
             [-0.46, p_bot, 0.0],
-            fill_color=beam_color,
+            fill_color=cfg.beam_color,
             fill_opacity=0.90,
             stroke_width=0,
         )
-        pivot = Circle(radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0, stroke_color=beam_color, stroke_width=3.6).next_to(pillar.get_top(), ORIGIN, buff=0)
+        pivot = Circle(radius=cfg.pivot_radius, fill_color=cfg.pivot_fill, fill_opacity=1.0, stroke_color=cfg.beam_color, stroke_width=3.6).next_to(pillar.get_top(), ORIGIN, buff=0)
 
-    if cord_style == "dual":
-        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=5.0).align_to(pivot, UP)
-        pan_r = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=right_color, stroke_width=4.6, fill_color=right_color, fill_opacity=0.28).next_to(beam.get_right(), DOWN, buff=pan_drop)
-        pan_l = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=left_color, stroke_width=4.6, fill_color=left_color, fill_opacity=0.28).next_to(beam.get_left(), DOWN, buff=pan_drop)
+    if cfg.cord_style == "dual":
+        beam = Line(LEFT * cfg.beam_half_width, RIGHT * cfg.beam_half_width, color=cfg.beam_color, stroke_width=5.0).align_to(pivot, UP)
+        pan_r = Arc(radius=cfg.pan_radius, start_angle=math.pi, angle=math.pi, color=cfg.right_color, stroke_width=4.6, fill_color=cfg.right_color, fill_opacity=0.28).next_to(beam.get_right(), DOWN, buff=cfg.pan_drop)
+        pan_l = Arc(radius=cfg.pan_radius, start_angle=math.pi, angle=math.pi, color=cfg.left_color, stroke_width=4.6, fill_color=cfg.left_color, fill_opacity=0.28).next_to(beam.get_left(), DOWN, buff=cfg.pan_drop)
         cords = [
-            Line(end, pt, color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
+            Line(end, pt, color=cfg.beam_color, stroke_width=3.2, stroke_opacity=0.92)
             for end, pan in ((beam.get_right(), pan_r), (beam.get_left(), pan_l))
             for pt in (pan.get_left(), pan.get_right())
         ]
         arm_grp = VGroup(beam, *cords, pan_r, pan_l)
-        if tilt_rad:
-            arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
+        if cfg.tilt_rad:
+            arm_grp.rotate(cfg.tilt_rad, about_point=pivot.get_center())
     else:
-        beam_l = pivot.get_center() + LEFT * beam_half_width + DOWN * tilt_dy
-        beam_r = pivot.get_center() + RIGHT * beam_half_width + UP * tilt_dy
-        beam = Line(beam_l, beam_r, color=beam_color, stroke_width=2.6)
+        beam_l = pivot.get_center() + LEFT * cfg.beam_half_width + DOWN * cfg.tilt_dy
+        beam_r = pivot.get_center() + RIGHT * cfg.beam_half_width + UP * cfg.tilt_dy
+        beam = Line(beam_l, beam_r, color=cfg.beam_color, stroke_width=2.6)
         def _pan(pt, col, dot_r):
             items = [
-                Line(pt, pt + DOWN * pan_drop, color=col, stroke_width=2.0),
-                Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=col, stroke_width=2.4).next_to(pt + DOWN * (pan_drop + 0.06), ORIGIN, buff=0),
+                Line(pt, pt + DOWN * cfg.pan_drop, color=col, stroke_width=2.0),
+                Arc(radius=cfg.pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=col, stroke_width=2.4).next_to(pt + DOWN * (cfg.pan_drop + 0.06), ORIGIN, buff=0),
             ]
-            if show_dots:
-                items.append(Dot(pt + DOWN * pan_drop, radius=dot_r, color=col))
+            if cfg.show_dots:
+                items.append(Dot(pt + DOWN * cfg.pan_drop, radius=dot_r, color=col))
             return VGroup(*items)
-        pan_l, pan_r = _pan(beam_l, left_color, 0.085), _pan(beam_r, right_color, 0.072)
+        pan_l, pan_r = _pan(beam_l, cfg.left_color, 0.085), _pan(beam_r, cfg.right_color, 0.072)
         arm_grp = VGroup(beam, pan_l, pan_r)
 
     scale_mob = VGroup(base, pillar, arm_grp, pivot)
@@ -1360,5 +1372,5 @@ __all__ = [
     "fit", "clamp_safe",
     "mark_lint_ignore", "divider", "fitted_rule", "mini_meter", "counter_num",
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line",
-    "orbital_telemetry_ring", "flow_conduit", "balance_scale", "takeaway_strip",
+    "orbital_telemetry_ring", "flow_conduit", "ScaleSpec", "balance_scale", "takeaway_strip",
 ]

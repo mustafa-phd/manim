@@ -10,7 +10,7 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Circle, Group, Line,
                    RoundedRectangle, VGroup)
 
 from components.arabic import (
-    _ar_single_line,
+    ar_single_line,
     ar,
     ar_numeric_markup,
     normalize_numerals,
@@ -19,7 +19,7 @@ from components.arabic import (
 from components.icons import (
     DEFAULT_ICON_SECONDARY_FALLBACKS,
     ICONS_ROOT,
-    _harmonious_secondary_color,
+    harmonious_secondary_color,
     flatten_icon_layers as _flatten,
     load_icon,
     paired_icon_height,
@@ -45,7 +45,7 @@ from components.tokens import (
 _DARK_SURFACES = (C.BG, C.SURFACE, C.INDIGO)
 
 
-def _dark_ui_opacity(fg_hex, opacity, bg=None):
+def dark_ui_opacity(fg_hex, opacity, bg=None):
     """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 SC 1.4.11 contrast on bg
     (or across all dark surfaces BG, SURFACE, INDIGO when bg is None)."""
     if bg is not None:
@@ -132,8 +132,8 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None, paired_text=N
     safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     if is_fa:
-        sec = _harmonious_secondary_color(safe_color, eff_bg)
-        sec_op = _dark_ui_opacity(sec, 0.78, bg=bg)
+        sec = harmonious_secondary_color(safe_color, eff_bg)
+        sec_op = dark_ui_opacity(sec, 0.78, bg=bg)
         return load_icon(
             svg_path,
             color=safe_color,
@@ -620,7 +620,7 @@ def build_inline_metric_unit(
     if clean_unit:
         if unit_weight is not None or not enforce_min_size:
             kw = {"weight": unit_weight} if unit_weight is not None else {}
-            unit_mob = _ar_single_line(
+            unit_mob = ar_single_line(
                 clean_unit, float(u_pt), safe_unit_color, allow_latin=False, keep_diacritics=False, kw=kw
             )
         else:

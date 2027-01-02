@@ -67,10 +67,12 @@ from pipeline.common import (
 )
 from pipeline.episode import (
     DEFAULT_AR_SRT,
+    DEFAULT_CAPTIONS_DIR,
     DEFAULT_EPISODE_SLUG,
     DEFAULT_LOCALIZATION_MANIFEST,
     DIST_DIR,
     EPISODE_SLUG_RE,
+    EXPORT_PROFILES,
     REPO_ROOT,
     derive_end_screen_window_seconds,
     load_episode_config,
@@ -84,17 +86,6 @@ from pipeline.shot_discovery import extract_episode_shot_cuts
 
 _bootstrap_cli_package(__package__, __file__)
 
-_DEFAULT_OUTPUT_STEM = (
-    load_episode_plugin(DEFAULT_EPISODE_SLUG, required=False).output_stem
-    if load_episode_plugin(DEFAULT_EPISODE_SLUG, required=False) is not None
-    else "output"
-)
-EXPORT_PROFILES: dict[str, dict[str, object]] = {
-    name: project_export_profile(name, view="mastering", output_stem=_DEFAULT_OUTPUT_STEM)
-    for name in CANONICAL_EXPORT_PROFILES
-}
-
-DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
 DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
@@ -1417,6 +1408,41 @@ def _lp_pack_window_to_shot_cuts(
     return out_ar, out_en
 
 
+def _lp_redistribute_chapter_slack(
+    win_starts: list[int],
+    overruns: list[int],
+    est_slacks: list[int],
+    group_raw_min: list[int],
+    *,
+    min_gap_ms: int,
+    reserve_ms: int,
+) -> bool:
+    """Shift chapter window boundaries by borrowing slack from nearest upstream or downstream donor."""
+    n_groups = len(overruns)
+    for gi in range(n_groups):
+        if overruns[gi] <= 0:
+            continue
+        need = overruns[gi] + min_gap_ms + 150
+        donor = next((d for d in range(gi - 1, -1, -1) if est_slacks[d] > reserve_ms), None)
+        if donor is not None:
+            give = min(need, max(200, est_slacks[donor] - reserve_ms))
+            if give > 0:
+                for k in range(donor + 1, gi + 1):
+                    win_starts[k] = max(win_starts[k - 1] + group_raw_min[k - 1] + min_gap_ms, win_starts[k] - give)
+                est_slacks[donor] = max(0, est_slacks[donor] - give)
+                return True
+        if gi + 1 < n_groups:
+            rdonor = next((d for d in range(gi + 1, n_groups) if est_slacks[d] > reserve_ms), None)
+            if rdonor is not None:
+                give = min(need, max(200, est_slacks[rdonor] - reserve_ms))
+                if give > 0:
+                    for k in range(gi + 1, rdonor + 1):
+                        win_starts[k] = min(win_starts[k + 1] - group_raw_min[k] - min_gap_ms, win_starts[k] + give)
+                    est_slacks[rdonor] = max(0, est_slacks[rdonor] - give)
+                    return True
+    return False
+
+
 def _lp_snap_bilingual_cues_to_shot_cuts(
     ar_cap_cues: list[dict[str, object]], en_lines_list: Sequence[Sequence[str]], shot_cuts: Sequence[float] | None, *,
     max_cps: float, max_cpl: int = 42, gap_s: float | None = None, total_duration_s: float | None = None, chapter_ids: Sequence[int | None] | None = None,
@@ -1462,23 +1488,16 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
     win_starts.append(total_ms)
 
     group_raw_min = [
-        sum(
-            _lp_cue_min_ms(ar_cap_cues[i]["lines"], en_lines_list[i], max_cps=max_cps)  # type: ignore[arg-type]
-            for i in idxs
-        )
+        sum(_lp_cue_min_ms(ar_cap_cues[i]["lines"], en_lines_list[i], max_cps=max_cps) for i in idxs)  # type: ignore[arg-type]
         + min_gap_ms * max(0, len(idxs) - 1)
         for idxs in groups
     ]
 
     out_ar: list[dict[str, object]] = []
     out_en: list[list[str]] = []
-    # Bounded iterative slack redistribution using true minimum chapter budgets so every chapter
-    # fits strictly inside its window AND the final cue finishes at or before total_ms.
     for _attempt in range(12):
-        out_ar = []
-        out_en = []
-        overruns: list[int] = [0] * len(groups)
-        est_slacks: list[int] = [0] * len(groups)
+        out_ar, out_en = [], []
+        overruns, est_slacks = [0] * len(groups), [0] * len(groups)
         for gi, idxs in enumerate(groups):
             w_start = max(win_starts[gi], int(round(float(out_ar[-1]["end"]) * 1000)) + min_gap_ms) if out_ar else win_starts[gi]  # type: ignore[arg-type]
             w_end = win_starts[gi + 1] - (min_gap_ms if gi + 1 < len(groups) else 0)
@@ -1490,8 +1509,7 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
             if w_ar:
                 actual_end = int(round(float(w_ar[-1]["end"]) * 1000))  # type: ignore[arg-type]
                 if actual_end > w_end:
-                    overruns[gi] = actual_end - w_end
-                    est_slacks[gi] = 0
+                    overruns[gi], est_slacks[gi] = actual_end - w_end, 0
                 else:
                     est_slacks[gi] = max(0, (w_end - w_start) - group_raw_min[gi])
             else:
@@ -1501,43 +1519,14 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
         final_end_ms = int(round(float(out_ar[-1]["end"]) * 1000)) if out_ar else 0  # type: ignore[arg-type]
         if final_end_ms <= total_ms and not any(overruns):
             break
-
-        adjusted = False
-        # Identify chapters that need more time (last chapter also includes any total_ms overrun)
         if final_end_ms > total_ms:
             overruns[-1] = max(overruns[-1], final_end_ms - total_ms)
-
-        # Borrow slack from the nearest upstream donor chapter with true slack > reserve
-        # Process chapters in forward order so upstream overruns don't cascade into downstream chapters.
-        reserve_ms = 800 if _attempt < 24 else 200
-        for gi in range(len(groups)):
-            if overruns[gi] <= 0:
-                continue
-            need = overruns[gi] + min_gap_ms + 150
-            donor = next((d for d in range(gi - 1, -1, -1) if est_slacks[d] > reserve_ms), None)
-            if donor is not None:
-                give = min(need, max(200, est_slacks[donor] - reserve_ms))
-                if give > 0:
-                    for k in range(donor + 1, gi + 1):
-                        win_starts[k] = max(win_starts[k - 1] + group_raw_min[k - 1] + min_gap_ms, win_starts[k] - give)
-                    est_slacks[donor] = max(0, est_slacks[donor] - give)
-                    adjusted = True
-                    break
-            # Fallback: if no upstream donor has slack, borrow from nearest downstream donor (never exceeding total_ms)
-            if gi + 1 < len(groups):
-                rdonor = next((d for d in range(gi + 1, len(groups)) if est_slacks[d] > reserve_ms), None)
-                if rdonor is not None:
-                    give = min(need, max(200, est_slacks[rdonor] - reserve_ms))
-                    if give > 0:
-                        for k in range(gi + 1, rdonor + 1):
-                            win_starts[k] = min(win_starts[k + 1] - group_raw_min[k] - min_gap_ms, win_starts[k] + give)
-                        est_slacks[rdonor] = max(0, est_slacks[rdonor] - give)
-                        adjusted = True
-                        break
-        if not adjusted:
+        if not _lp_redistribute_chapter_slack(
+            win_starts, overruns, est_slacks, group_raw_min,
+            min_gap_ms=min_gap_ms, reserve_ms=800 if _attempt < 24 else 200,
+        ):
             break
     if out_ar and int(round(float(out_ar[-1]["end"]) * 1000)) > total_ms:  # type: ignore[arg-type]
-        # Fall back to global bounded shot-cut packing across [0, total_ms] so all episode slack is shared
         ch_anchor_idxs = {
             next((i for i in g if not _lp_is_sdh_ar_lines(ar_cap_cues[i]["lines"])), g[0])  # type: ignore[arg-type]
             for g in groups if g
@@ -2013,7 +2002,14 @@ def lint_yt_paste_block(label: str, body_text: str, errors: list[str] | None = N
     return hits
 
 
-def audit_youtube_paste_readiness(deliver_dir: Path, deliver_label: str, meta_text: str) -> list[str]:
+def audit_youtube_paste_readiness(
+    deliver_dir: Path,
+    deliver_label: str,
+    meta_text: str,
+    *,
+    eng_text: str | None = None,
+    require_five_hashtags_fallback: bool | None = None,
+) -> list[str]:
     """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
     violations: list[str] = []
     _body = lambda s: "\n".join(s.splitlines()[1:]).strip() if s and len(s.splitlines()) > 1 else ""  # noqa: E731
@@ -2024,20 +2020,28 @@ def audit_youtube_paste_readiness(deliver_dir: Path, deliver_label: str, meta_te
         sec5_raw = extract_metadata_seo_section(meta_text, 5)
         m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", sec5_raw) if sec5_raw else None
         required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
+        need_five = (
+            require_five_hashtags_fallback
+            if require_five_hashtags_fallback is not None
+            else (deliver_dir / "sources_config.json").is_file()
+        )
         if required_hashtags:
             missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
             if missing_ht:
                 violations.append(f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}")
-        elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
+        elif need_five and len(sec3_hashtags) < 5:
             violations.append(f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})")
 
     sec4_body = _body(extract_metadata_seo_section(meta_text, 4))
     if sec4_body:
         lint_yt_paste_block(f"{deliver_label} metadata_seo.md Section 4", sec4_body, violations)
 
-    eng_path = deliver_dir / "engagement_kit.md"
-    if eng_path.is_file():
-        m_eng_pin = YT_PINNED_ENGAGEMENT_RE.search(eng_path.read_text(encoding="utf-8"))
+    eff_eng_text = eng_text
+    if eff_eng_text is None:
+        eng_path = deliver_dir / "engagement_kit.md"
+        eff_eng_text = eng_path.read_text(encoding="utf-8") if eng_path.is_file() else ""
+    if eff_eng_text:
+        m_eng_pin = YT_PINNED_ENGAGEMENT_RE.search(eff_eng_text)
         if m_eng_pin:
             eng_pin_body = m_eng_pin.group(1).strip()
             lint_yt_paste_block(f"{deliver_label} engagement_kit.md Section 2 pinned comment", eng_pin_body, violations)

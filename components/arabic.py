@@ -31,7 +31,7 @@ from components.tokens import (
     SIZE,
     TYPOGRAPHY_WEIGHTS,
     LayoutOverflowError,
-    _boxes_overlap,
+    boxes_overlap,
     fit as _fit_mob,
     set_effective_font_size,
 )
@@ -62,7 +62,8 @@ _KUFI_NON_BOLD_STEM_TOKENS = ("thin", "extralight", "light", "regular", "medium"
 _SFNT_MAGIC = (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
 
 
-def _inspect_sfnt_weight(font_path: Path) -> tuple[int | None, bool]:
+# Required alias for frozen pipeline/brand_assets.py
+def inspect_sfnt_weight(font_path: Path) -> tuple[int | None, bool]:
     """Read OS/2 ``usWeightClass`` and variable-font ``fvar`` presence using pure stdlib.
 
     Returns ``(us_weight_class, is_variable)``. Non-SFNT files (e.g. unit-test stubs)
@@ -102,7 +103,7 @@ def _is_acceptable_kufi_weight(font_path: Path, requested_weight: str) -> bool:
     """Return False when a static font resolved for Bold/ExtraBold/Black is thinner than Bold (< 700)."""
     if requested_weight not in _KUFI_BOLD_WEIGHT_NAMES:
         return True
-    us_weight, is_variable = _inspect_sfnt_weight(font_path)
+    us_weight, is_variable = inspect_sfnt_weight(font_path)
     if is_variable:
         return True
     if us_weight is not None:
@@ -181,7 +182,7 @@ def resolve_kufi_font_path(weight: str = "Bold") -> str:
         if "notokufiarabic" not in re.sub(r"[^a-z0-9]", "", override_path.stem.lower()):
             raise ValueError(f"NOTO_KUFI_FONT_PATH must point to {AR_FONT!r}; got {override_path.name!r}")
         if not _is_acceptable_kufi_weight(override_path, weight):
-            us_weight, _ = _inspect_sfnt_weight(override_path)
+            us_weight, _ = inspect_sfnt_weight(override_path)
             detail = (
                 f"usWeightClass={us_weight} < {_KUFI_MIN_BOLD_WEIGHT_CLASS}"
                 if us_weight is not None
@@ -287,7 +288,7 @@ _ADJACENT_ISOLATED_PCT_RANGE_RE = re.compile(
 )
 
 
-def _normalize_percent_tokens(text: str) -> str:
+def normalize_percent_tokens(text: str) -> str:
     """Standardize percent tokens to canonical trailing ASCII `N%` matching `components.badges.pct_num()`.
 
     Inside an LTR isolate embedded in Arabic RTL text, `1.5%` renders visually with digits
@@ -437,7 +438,7 @@ def ar_numeric_expr(
     if normalize_digits:
         raw = normalize_numerals(raw)
     if normalize_percent:
-        raw = _normalize_percent_tokens(raw)
+        raw = normalize_percent_tokens(raw)
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     raw = _canonicalize_unary_plus(raw)
@@ -533,7 +534,7 @@ def auto_isolate_bidi(
             )
         phrase = m.groupdict().get("phrase")
         if phrase is not None:
-            tok = _normalize_percent_tokens(phrase) if normalize_percent else phrase
+            tok = normalize_percent_tokens(phrase) if normalize_percent else phrase
             tok = _canonicalize_unary_plus(tok)
             if bind_spaces:
                 tok = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", tok)
@@ -541,7 +542,7 @@ def auto_isolate_bidi(
             return bidi_isolate(tok, direction="LTR")
         atom = m.group("atom")
         if normalize_percent:
-            atom = _normalize_percent_tokens(atom)
+            atom = normalize_percent_tokens(atom)
         atom = _canonicalize_unary_plus(atom)
         if bind_spaces:
             atom = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", atom)
@@ -555,7 +556,7 @@ def auto_isolate_bidi(
             continue
         seg = normalize_numerals(chunk) if normalize_digits else chunk
         if normalize_percent:
-            seg = _normalize_percent_tokens(seg)
+            seg = normalize_percent_tokens(seg)
         out_parts.append(pattern.sub(_replace_match, seg))
     result = "".join(out_parts)
     if normalize_percent:
@@ -578,7 +579,7 @@ def prepare_arabic_text(
     """Canonical headless-safe Arabic text preparation: NFC, punctuation, numerals, and BiDi isolation."""
     normalized = unicodedata.normalize("NFC", str(text))
     normalized = normalized.replace("...", "…").replace("?", "؟")
-    normalized = _normalize_percent_tokens(normalized)
+    normalized = normalize_percent_tokens(normalized)
     if not allow_latin and _LATIN.search(normalized):
         raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
     shown = normalized if keep_diacritics else _DIACRITICS.sub("", normalized)
@@ -670,7 +671,7 @@ def _nest_marks(mob, size):
                     for oi, ob in enumerate(boxes):
                         if oi in cluster_ids:
                             continue
-                        if _boxes_overlap(shifted, ob):
+                        if boxes_overlap(shifted, ob):
                             safe = False
                             break
                     if not safe:
@@ -822,7 +823,7 @@ def _prepare_numeric_markup_text(text, *, normalize_digits: bool = True) -> str:
     """Normalize numerals, percent tokens, unary plus, and UAX #9 BiDi isolates for numeric markup."""
     raw = unicodedata.normalize("NFC", str(text))
     shown = normalize_numerals(raw) if normalize_digits else raw
-    shown = _normalize_percent_tokens(shown)
+    shown = normalize_percent_tokens(shown)
     shown = _canonicalize_unary_plus(shown)
     return auto_isolate_bidi(
         shown,
@@ -1069,7 +1070,7 @@ def ar_decimal_number(
     return dn
 
 
-def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
+def ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
     """Render a single Arabic line via MarkupText with Noto Kufi mark nesting and tier-aware weight."""
     from manim import MarkupText
 
@@ -1134,13 +1135,13 @@ def ar(
     raw_lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
     if len(raw_lines) <= 1:
         single = raw_lines[0] if raw_lines else str(text)
-        return _ar_single_line(single, effective_size, color, allow_latin, keep_diacritics, kw)
+        return ar_single_line(single, effective_size, color, allow_latin, keep_diacritics, kw)
 
     from manim import DOWN, VGroup
 
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
     line_mobs = [
-        _ar_single_line(ln, effective_size, color, allow_latin, keep_diacritics, kw)
+        ar_single_line(ln, effective_size, color, allow_latin, keep_diacritics, kw)
         for ln in raw_lines
     ]
     grp = VGroup(*line_mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
@@ -1336,7 +1337,7 @@ _HEADING_ROLES = frozenset({"heading", "title", "h1", "h2", "header", "hero"})
 _BODY_ROLES = frozenset({"body", "caption", "subtitle", "label", "bullet"})
 
 
-def _default_kufi_weight(size: float | int | None, *, role: str | None = None) -> str:
+def default_kufi_weight(size: float | int | None, *, role: str | None = None) -> str:
     """Resolve canonical Noto Kufi Arabic weight from explicit role or font size.
 
     Explicit heading roles always resolve to ``"Bold"`` and explicit body roles to
@@ -1366,11 +1367,11 @@ def _manim_weight_for_kufi(weight_name: str) -> str:
 def _kufi_weight_name(weight=None, *, size: float | int | None = None) -> str:
     """Resolve a Noto Kufi Arabic weight name, defaulting secondary/body sizes to Regular/Medium."""
     if weight is None or not str(weight).strip():
-        return _default_kufi_weight(size)
+        return default_kufi_weight(size)
     raw = str(weight).strip()
     if raw in _KUFI_WEIGHT_FILES:
         return raw
-    return _MANIM_WEIGHT_TO_KUFI.get(raw.upper(), _default_kufi_weight(size))
+    return _MANIM_WEIGHT_TO_KUFI.get(raw.upper(), default_kufi_weight(size))
 
 
 @lru_cache(maxsize=4096)
@@ -1562,7 +1563,7 @@ def ar_paragraph(
         and int(max_lines) >= 2 and est_w(prepared) > float(max_width) * 1.12
     )
     if not skip_probe:
-        probe = _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
+        probe = ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
         if max_width is None or max_width <= 0 or probe.width <= max_width:
             return probe
         if (
@@ -1573,7 +1574,7 @@ def ar_paragraph(
             return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
     if len(words) < 2 or max_lines < 2:
-        probe = probe or _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
+        probe = probe or ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
         return _ar_paragraph_fit_single(probe, raw, max_width, strict_single_line, max_lines)
 
     def _assemble(lines_list: list[str]):
@@ -1598,7 +1599,7 @@ def ar_paragraph(
             break
     if chosen_wrapped is not None:
         return _ar_paragraph_fit_multiline(_assemble(chosen_wrapped), float(max_width))
-    probe = probe or _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
+    probe = probe or ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
     return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
 
@@ -1964,7 +1965,7 @@ def resolve_word_timestamps_for_text(
     return _match_tokens_in_candidates(tokens, all_candidates, start_time=start_time)
 
 
-def _normalize_word_timestamps(word_timestamps, total_duration=None):
+def normalize_word_timestamps(word_timestamps, total_duration=None):
     """Normalize optional per-word cue timestamps into [(a_start, a_end), ...] in [0.0, 1.0]."""
     if not word_timestamps:
         return None
@@ -2192,7 +2193,7 @@ def _build_write_rtl_class(Animation):
                 effective_ts = resolve_word_timestamps_for_text(
                     getattr(mob, "source_text", None) or getattr(mob, "text", None),
                 )
-            self._word_windows = _normalize_word_timestamps(effective_ts, total_duration=dur)
+            self._word_windows = normalize_word_timestamps(effective_ts, total_duration=dur)
             if self._word_windows:
                 self._word_groups = _partition_glyphs_into_words(
                     self._ordered,
@@ -2300,7 +2301,7 @@ def _restore_leaf_opacity(leaf, orig, shown: bool) -> None:
         leaf.set_stroke(opacity=orig[2] if shown else 0)
 
 
-def _snapshot_family_opacity(mob, ImageMobject=None, VMobject=None) -> list[tuple]:
+def snapshot_family_opacity(mob, ImageMobject=None, VMobject=None) -> list[tuple]:
     """Snapshot configured opacities across all leaf mobjects in `mob`."""
     get_fam = getattr(mob, "get_family", None)
     family = get_fam() if callable(get_fam) else (mob,)
@@ -2308,7 +2309,7 @@ def _snapshot_family_opacity(mob, ImageMobject=None, VMobject=None) -> list[tupl
     return [(leaf, _snapshot_leaf_opacity(leaf, ImageMobject, VMobject)) for leaf in leaves]
 
 
-def _restore_family_opacity(snapshot: list[tuple], shown: bool = True) -> None:
+def restore_family_opacity(snapshot: list[tuple], shown: bool = True) -> None:
     """Restore configured opacities across a previously captured leaf snapshot."""
     for leaf, orig in snapshot:
         _restore_leaf_opacity(leaf, orig, shown)
@@ -2321,32 +2322,49 @@ def _build_pop_in_class(Animation, ImageMobject, VMobject):
         """Appear at configured opacity (preserving pre-dimmed fill/stroke/image opacities)."""
 
         def __init__(self, mob, shift=None, scale=None, **kw):
-            self._shift = shift
-            self._scale = scale
+            self._shift = None if shift is None else tuple(float(v) for v in shift)
+            self._scale = None if scale is None else float(scale)
             introducer = kw.pop("introducer", True)
             super().__init__(mob, introducer=introducer, **kw)
 
         def begin(self):
             super().begin()
+            self._opacity_snap = snapshot_family_opacity(self.mobject, ImageMobject, VMobject)
+            self._base_center = tuple(float(v) for v in self.mobject.get_center())
+            self._cur_scale = 1.0
+            self._cur_shift = (0.0, 0.0, 0.0)
+            self._hidden = False
             self.interpolate_mobject(0.0)
 
         def interpolate_mobject(self, alpha):
-            self.mobject.become(self.starting_mobject.copy())
             a = float(alpha)
             if a <= 0.0:
-                _restore_family_opacity(
-                    _snapshot_family_opacity(self.mobject, ImageMobject, VMobject),
-                    shown=False,
-                )
+                if not self._hidden:
+                    restore_family_opacity(self._opacity_snap, shown=False)
+                    self._hidden = True
                 return
-            if a >= 1.0:
-                return
-            if self._scale is not None:
-                s = float(self._scale) + (1.0 - float(self._scale)) * a
-                if s > 0.0 and abs(s - 1.0) > 1e-12:
-                    self.mobject.scale(s)
-            if self._shift is not None:
-                self.mobject.shift(-self._shift * (1.0 - a))
+            if self._hidden:
+                restore_family_opacity(self._opacity_snap, shown=True)
+                self._hidden = False
+            target_scale = (
+                1.0
+                if (self._scale is None or a >= 1.0)
+                else max(1e-6, self._scale + (1.0 - self._scale) * a)
+            )
+            target_shift = (
+                (0.0, 0.0, 0.0)
+                if (self._shift is None or a >= 1.0)
+                else tuple(-v * (1.0 - a) for v in self._shift)
+            )
+            rel_scale = target_scale / self._cur_scale
+            if abs(rel_scale - 1.0) > 1e-12:
+                about = tuple(b + c for b, c in zip(self._base_center, self._cur_shift))
+                self.mobject.scale(rel_scale, about_point=about)
+                self._cur_scale = target_scale
+            delta_shift = tuple(t - c for t, c in zip(target_shift, self._cur_shift))
+            if any(abs(d) > 1e-12 for d in delta_shift):
+                self.mobject.shift(delta_shift)
+                self._cur_shift = target_shift
 
         def finish(self):
             self.interpolate_mobject(1.0)
@@ -2425,3 +2443,6 @@ __all__ = [
     "split_arabic_lines",
     "write_rtl",
 ]
+
+# Required compatibility alias for frozen pipeline/brand_assets.py
+_inspect_sfnt_weight = inspect_sfnt_weight

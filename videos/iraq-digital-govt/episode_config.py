@@ -23,6 +23,18 @@ SOURCE_LANGUAGE: str = str(_EPISODE_META["source_language"])
 TARGET_LANGUAGE: str = str(_EPISODE_META["target_language"])
 CANONICAL_SCRIPT_FILENAME: str = str(_EPISODE_META["script_filename"])
 DEFAULT_OUTPUT_STEM: str = str(_EPISODE_META["output_stem"])
+CANONICAL_ASSET_PREFIXES: tuple[str, ...] = tuple(
+    str(p).strip() for p in (_EPISODE_META.get("canonical_asset_prefixes") or ()) if str(p).strip()
+)
+OFFICIAL_PORTRAIT_SHOT_BOXES: dict[str, tuple[tuple[float, float, float, float], ...]] = {
+    str(k).strip(): tuple(
+        (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+        for b in (v or ())
+        if isinstance(b, (list, tuple)) and len(b) == 4
+    )
+    for k, v in (_EPISODE_META.get("portrait_shot_boxes") or {}).items()
+    if isinstance(_EPISODE_META.get("portrait_shot_boxes"), dict) and str(k).strip()
+}
 
 LOCKED_CANONICAL_PRIMARY_TITLE_AR: str = (
     "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"

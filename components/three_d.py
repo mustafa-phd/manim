@@ -1,6 +1,6 @@
 """Institutional-grade true-3D Manim CE 0.22 component primitives.
 
-Provides active 3D visual primitives (`_apply_tilt`, `_apply_level_tilt`,
+Provides active 3D visual primitives (`apply_tilt`, `apply_level_tilt`,
 `frame_3d_safe`, `_extruded_arc_3d`, `radial_gauge_3d`) aligned with:
 - `components.tokens` institutional palette & WCAG 2.2 AA + APCA contrast (`ensure_contrast`)
 - Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
@@ -16,7 +16,7 @@ import math
 import numpy as np
 from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, X_AXIS, Y_AXIS, Arc, Cylinder, Dot, Prism, Rectangle, RoundedRectangle, Surface, VGroup
 
-from components.badges import _dark_ui_opacity, big, pct_num
+from components.badges import dark_ui_opacity, big, pct_num
 from components.layout import (
     MIN_FONT_SIZE,
     SAFE_X,
@@ -42,7 +42,7 @@ from components.tokens import (
 )
 
 
-def _apply_tilt(mob, tilt_deg):
+def apply_tilt(mob, tilt_deg):
     """Optionally apply (rx_deg, ry_deg) 3D perspective tilt in degrees.
 
     Rotates around Y_AXIS before X_AXIS so vertical 3D edges remain strictly
@@ -61,7 +61,7 @@ def _apply_tilt(mob, tilt_deg):
     return mob
 
 
-def _apply_level_tilt(mob, tilt_deg):
+def apply_level_tilt(mob, tilt_deg):
     """Apply 3D pitch while keeping horizontal base plinths/podiums/rails strictly level.
 
     Drops any Y-axis yaw component so combined (rx, ry) rotations never introduce a
@@ -170,12 +170,12 @@ def _extruded_arc_3d(
             nz = float(qc[2]) * inv_z
             light = 0.55 * ny - 0.28 * nx + 0.35 * nz
             shift = max(-0.36, min(0.24, light * 0.28))
-            quad.set_fill(_shade_hex_tone(base_hex, shift), opacity=float(opacity))
+            quad.set_fill(shade_hex_tone(base_hex, shift), opacity=float(opacity))
             quad.set_shade_in_3d(False)
     return surf
 
 
-def _rimmed_track_3d(
+def rimmed_track_3d(
     inner_r: float,
     outer_r: float,
     depth: float,
@@ -240,10 +240,10 @@ def _radial_gauge_3d_build_ring(
     tilt_deg,
 ):
     """Build the tilted 3D dual-layer rimmed track, active arc, and dark core cylinder for `radial_gauge_3d`."""
-    arc_op = _dark_ui_opacity(arc_color, 0.98)
+    arc_op = dark_ui_opacity(arc_color, 0.98)
     if is_zero:
         full_sweep = -2.0 * math.pi if clockwise else 2.0 * math.pi
-        track = _rimmed_track_3d(
+        track = rimmed_track_3d(
             inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
             start_angle=math.pi / 2.0, angle=full_sweep,
             channel_color=ring_channel_color, rim_color=ring_rim_color, resolution=resolution,
@@ -253,7 +253,7 @@ def _radial_gauge_3d_build_ring(
         sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
         rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
         track = (
-            _rimmed_track_3d(
+            rimmed_track_3d(
                 inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
                 start_angle=math.pi / 2.0 + sweep, angle=rem_sweep,
                 channel_color=ring_channel_color, rim_color=ring_rim_color, resolution=resolution,
@@ -278,7 +278,7 @@ def _radial_gauge_3d_build_ring(
         edge_stroke_width=0.0,
     )
     ring_grp = VGroup(track, active_arc, core)
-    _apply_tilt(ring_grp, tilt_deg)
+    apply_tilt(ring_grp, tilt_deg)
     return ring_grp, track, active_arc, core, core_bg
 
 
@@ -371,7 +371,7 @@ def radial_gauge_3d(
     return gauge
 
 
-def _shade_hex_tone(base_hex: str, delta: float) -> str:
+def shade_hex_tone(base_hex: str, delta: float) -> str:
     """Deterministically shift `base_hex` toward highlight (`delta > 0`) or deep shadow (`delta < 0`)."""
     try:
         r, g, b = hex_to_rgb(base_hex)
@@ -386,7 +386,7 @@ def _shade_hex_tone(base_hex: str, delta: float) -> str:
     return rgb_to_hex((r + (sr - r) * t, g + (sg - g) * t, b + (sb - b) * t))
 
 
-def _resolve_high_contrast_rim(preferred: str, *backgrounds: str) -> str:
+def resolve_high_contrast_rim(preferred: str, *backgrounds: str) -> str:
     """Resolve a structural rim/bevel hex meeting BOTH WCAG 2.2 AA (>= 3.0:1) and APCA (|Lc| >= 45)."""
     bgs = backgrounds or (C.BG,)
     for cand in (_ui_color(preferred, bgs[0]), C.BORDER, C.ACCENT, C.GOLD, C.CREAM):
@@ -398,7 +398,7 @@ def _resolve_high_contrast_rim(preferred: str, *backgrounds: str) -> str:
     return C.CREAM
 
 
-def _faceted_prism(
+def faceted_prism(
     dimensions,
     fill_color: str,
     *,
@@ -420,7 +420,7 @@ def _faceted_prism(
     is_dark_surface = luminance(base_hex) < 0.08 if base_hex.startswith("#") else False
     eff_top_lift = min(0.55, top_lift + (0.14 if is_dark_surface else 0.0))
     eff_front = front_shift + (0.04 if is_dark_surface else 0.0)
-    eff_edge = edge_color if edge_color is not None else _shade_hex_tone(base_hex, 0.42 if is_dark_surface else 0.30)
+    eff_edge = edge_color if edge_color is not None else shade_hex_tone(base_hex, 0.42 if is_dark_surface else 0.30)
 
     prism = Prism(
         dimensions=dims,
@@ -447,7 +447,7 @@ def _faceted_prism(
             key, shift = "left", left_shade
         else:
             key, shift = "right", right_shade
-        tone = _shade_hex_tone(base_hex, shift)
+        tone = shade_hex_tone(base_hex, shift)
         face_tones[key] = tone
         face.set_fill(tone, opacity=float(fill_opacity))
         face.set_stroke(eff_edge, width=float(edge_stroke_width), opacity=float(edge_stroke_opacity))
@@ -477,7 +477,7 @@ def cylinder_3d(
     if not base_hex.startswith("#"):
         base_hex = _ui_color(base_hex, bg)
     is_dark_surface = luminance(base_hex) < 0.08 if base_hex.startswith("#") else False
-    eff_edge = edge_color if edge_color is not None else _shade_hex_tone(base_hex, 0.38 if is_dark_surface else 0.26)
+    eff_edge = edge_color if edge_color is not None else shade_hex_tone(base_hex, 0.38 if is_dark_surface else 0.26)
     cyl = Cylinder(
         radius=float(radius),
         height=float(height),
@@ -500,7 +500,7 @@ def cylinder_3d(
         nz = float(delta[2]) * inv_h
         light = 0.52 * ny - 0.34 * nx + 0.32 * nz
         shift = max(-0.42, min(0.30, light * 0.34 + (0.06 if is_dark_surface else 0.0)))
-        tone = _shade_hex_tone(base_hex, shift)
+        tone = shade_hex_tone(base_hex, shift)
         tones.append(tone)
         quad.set_fill(tone, opacity=float(fill_opacity))
         if edge_stroke_width > 0.0:
@@ -511,7 +511,7 @@ def cylinder_3d(
     cyl._directional_tones = tones
     cyl._edge_color = eff_edge
     cyl._is_3d = True
-    _apply_tilt(cyl, tilt_deg)
+    apply_tilt(cyl, tilt_deg)
     return cyl
 
 
@@ -526,8 +526,8 @@ def plinth_3d(
     bg: str | None = None,
 ):
     """Extruded faceted true-3D pedestal plinth with directional face shading and hairline rim."""
-    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg) if bg is not None else None
-    plinth = _faceted_prism(
+    edge_col = resolve_high_contrast_rim(C.BORDER, color, bg) if bg is not None else None
+    plinth = faceted_prism(
         [float(width), float(height), float(depth)],
         color,
         fill_opacity=float(fill_opacity),
@@ -535,7 +535,7 @@ def plinth_3d(
         edge_stroke_width=0.95,
         edge_stroke_opacity=0.82,
     )
-    _apply_level_tilt(plinth, tilt_deg)
+    apply_level_tilt(plinth, tilt_deg)
     frame_3d_safe(plinth)
     return plinth
 
@@ -561,28 +561,28 @@ def dossier_3d(
     doc_h, doc_w = (max(0.80, float(height)), max(0.80, float(height)) / A4_PORTRAIT_ASPECT) if height is not None else (max(0.60, float(width)) * A4_PORTRAIT_ASPECT, max(0.60, float(width)))
     doc_d = max(0.08, float(depth))
     safe_accent, safe_line = _ui_color(accent, bg), _ui_color(C.TEXT_SOFT, cover_color)
-    cover_edge = _resolve_high_contrast_rim(C.BORDER, cover_color, bg)
+    cover_edge = resolve_high_contrast_rim(C.BORDER, cover_color, bg)
 
     page_d, cover_d = doc_d * 0.72, doc_d * 0.28
     fore_edge_ext = max(0.08, doc_w * 0.055, doc_d * 0.52)
-    pages = _faceted_prism(
+    pages = faceted_prism(
         [doc_w * 0.94 + fore_edge_ext, doc_h * 0.96, page_d], page_color,
-        fill_opacity=0.98, edge_color=_shade_hex_tone(page_color, -0.22),
+        fill_opacity=0.98, edge_color=shade_hex_tone(page_color, -0.22),
         edge_stroke_width=0.85, edge_stroke_opacity=0.82, top_lift=0.14, left_shade=-0.08, right_shade=-0.20,
     ).move_to([-(doc_w * 0.06 + fore_edge_ext) / 2.0 - fore_edge_ext * 0.45, 0.0, -cover_d * 0.45])
-    cover = _faceted_prism(
+    cover = faceted_prism(
         [doc_w, doc_h, cover_d], cover_color, fill_opacity=0.98,
         edge_color=cover_edge, edge_stroke_width=1.05, edge_stroke_opacity=0.84,
     ).move_to([0.0, 0.0, page_d * 0.50])
     spine_w = max(0.08, doc_w * 0.075)
-    spine = _faceted_prism(
+    spine = faceted_prism(
         [spine_w, doc_h, doc_d * 1.04], safe_accent, fill_opacity=0.98, edge_stroke_width=0.9, edge_stroke_opacity=0.85,
     ).move_to([doc_w / 2.0 - spine_w / 2.0, 0.0, 0.0])
 
     front_z = float(cover.get_center()[2]) + cover_d / 2.0 + 0.012
     inner_left, inner_right = -doc_w / 2.0 + doc_w * 0.14, doc_w / 2.0 - (spine_w + doc_w * 0.12)
     usable_w = max(0.20, inner_right - inner_left)
-    header_bar = _faceted_prism(
+    header_bar = faceted_prism(
         [usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018], safe_accent,
         fill_opacity=0.96, edge_stroke_width=0.65, edge_stroke_opacity=0.72,
     ).move_to([inner_right - (usable_w * 0.72) / 2.0, doc_h * 0.27, front_z])
@@ -597,12 +597,12 @@ def dossier_3d(
         for idx, rel in enumerate(rel_widths):
             lw = usable_w * rel
             cy = top_y - idx * step_y if n_cl > 1 else (top_y + bot_y) / 2.0
-            clauses_grp.add(_faceted_prism(
+            clauses_grp.add(faceted_prism(
                 [lw, line_h, 0.014], safe_line, fill_opacity=0.90, edge_stroke_width=0.45, edge_stroke_opacity=0.55,
             ).move_to([inner_right - lw / 2.0, cy, front_z]))
 
     doc = VGroup(pages, cover, spine, header_bar, clauses_grp)
-    _apply_tilt(doc, tilt_deg)
+    apply_tilt(doc, tilt_deg)
     frame_3d_safe(doc)
     doc.pages, doc.cover, doc.spine, doc.header_bar, doc.clauses = pages, cover, spine, header_bar, clauses_grp
     doc.doc_width, doc.doc_height, doc.aspect_ratio = doc_w, doc_h, doc_h / doc_w
@@ -634,16 +634,16 @@ def bank_card_3d(
 
     safe_accent, safe_chip = _ui_color(accent, bg), _ui_color(chip_color, card_color)
     safe_stripe, safe_digits = _ui_color(stripe_color, card_color), _ui_color(C.TEXT_SOFT, card_color)
-    card_edge = _resolve_high_contrast_rim(C.BORDER, card_color, bg)
+    card_edge = resolve_high_contrast_rim(C.BORDER, card_color, bg)
 
-    body = _faceted_prism(
+    body = faceted_prism(
         [card_w, card_h, card_d], card_color, fill_opacity=0.98, edge_color=card_edge,
         edge_stroke_width=1.15, edge_stroke_opacity=0.86, top_lift=0.28, left_shade=-0.12, right_shade=-0.34,
     )
     front_z = card_d / 2.0 + 0.008
     stripe = VGroup(
-        _faceted_prism([card_w * 0.92, card_h * 0.115, 0.010], C.SURFACE_DEEP, fill_opacity=0.98, edge_color=card_edge, edge_stroke_width=0.75, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z]),
-        _faceted_prism([card_w * 0.89, card_h * 0.075, 0.012], safe_stripe, fill_opacity=0.96, edge_stroke_width=0.65, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z + 0.005]),
+        faceted_prism([card_w * 0.92, card_h * 0.115, 0.010], C.SURFACE_DEEP, fill_opacity=0.98, edge_color=card_edge, edge_stroke_width=0.75, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z]),
+        faceted_prism([card_w * 0.89, card_h * 0.075, 0.012], safe_stripe, fill_opacity=0.96, edge_stroke_width=0.65, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z + 0.005]),
     )
     parts = [body, stripe]
 
@@ -651,8 +651,8 @@ def bank_card_3d(
     if show_chip:
         cw, ch = card_w * 0.155, card_h * 0.215
         chip = VGroup(
-            _faceted_prism([cw * 1.09, ch * 1.09, 0.016], _shade_hex_tone(safe_chip, -0.32), fill_opacity=0.98, edge_color=C.CREAM, edge_stroke_width=0.85, edge_stroke_opacity=0.85).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004]),
-            _faceted_prism([cw, ch, 0.018], safe_chip, fill_opacity=0.99, edge_color=C.CREAM, edge_stroke_width=0.95, edge_stroke_opacity=0.92, top_lift=0.30).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.012]),
+            faceted_prism([cw * 1.09, ch * 1.09, 0.016], shade_hex_tone(safe_chip, -0.32), fill_opacity=0.98, edge_color=C.CREAM, edge_stroke_width=0.85, edge_stroke_opacity=0.85).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004]),
+            faceted_prism([cw, ch, 0.018], safe_chip, fill_opacity=0.99, edge_color=C.CREAM, edge_stroke_width=0.95, edge_stroke_opacity=0.92, top_lift=0.30).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.012]),
         )
         parts.append(chip)
 
@@ -662,14 +662,14 @@ def bank_card_3d(
         grp_w = (span_w - gap_w * 3) / 4
         start_x = -span_w / 2.0 + grp_w / 2.0
         for idx in range(4):
-            digits_bars.add(_faceted_prism(
+            digits_bars.add(faceted_prism(
                 [grp_w, bar_h, 0.014], safe_digits if idx < 3 else safe_accent,
                 fill_opacity=0.92, edge_stroke_width=0.55, edge_stroke_opacity=0.68,
             ).move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z + 0.002]))
         parts.append(digits_bars)
 
     card = VGroup(*parts)
-    _apply_tilt(card, tilt_deg)
+    apply_tilt(card, tilt_deg)
     frame_3d_safe(card)
     card.body, card.stripe, card.chip, card.digits_bars = body, stripe, chip, digits_bars
     card.card_width, card.card_height, card.aspect_ratio = card_w, card_h, card_w / card_h
@@ -690,8 +690,8 @@ def block_3d(
     """Parameterized faceted 3D block with directional face shading and optional top accent cap."""
     w, h, d = max(0.10, float(width)), max(0.10, float(height)), max(0.06, float(depth))
     eff_color = C.SURFACE_ELEVATED if str(color).strip().upper() == str(C.SURFACE_DEEP).strip().upper() else color
-    edge_col = _resolve_high_contrast_rim(C.BORDER, eff_color, bg)
-    body = _faceted_prism(
+    edge_col = resolve_high_contrast_rim(C.BORDER, eff_color, bg)
+    body = faceted_prism(
         [w, h, d],
         eff_color,
         fill_opacity=float(fill_opacity),
@@ -706,7 +706,7 @@ def block_3d(
     cap = None
     if accent is not None:
         cap_h = max(0.03, min(0.09, h * 0.10))
-        cap = _faceted_prism(
+        cap = faceted_prism(
             [w * 1.01, cap_h, d * 1.01],
             _ui_color(accent, bg),
             fill_opacity=0.98,
@@ -716,7 +716,7 @@ def block_3d(
         cap.move_to([0.0, h / 2.0 + cap_h / 2.0 - 0.005, 0.0])
         parts.append(cap)
     mob = VGroup(*parts)
-    _apply_tilt(mob, tilt_deg)
+    apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.body = body
     mob.cap = cap
@@ -738,8 +738,8 @@ def pedestal_3d(
     """Parameterized faceted 3D pedestal with directional shading and stepped top deck."""
     w, h, d = max(0.40, float(width)), max(0.08, float(height)), max(0.12, float(depth))
     th = max(0.025, float(top_height))
-    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
-    base = _faceted_prism(
+    edge_col = resolve_high_contrast_rim(C.BORDER, color, bg)
+    base = faceted_prism(
         [w, h, d],
         color,
         fill_opacity=float(fill_opacity),
@@ -747,7 +747,7 @@ def pedestal_3d(
         edge_stroke_width=1.0,
         edge_stroke_opacity=0.80,
     )
-    deck = _faceted_prism(
+    deck = faceted_prism(
         [w * 0.94, th, d * 0.94],
         _ui_color(top_color, bg),
         fill_opacity=0.98,
@@ -756,7 +756,7 @@ def pedestal_3d(
     )
     deck.move_to([0.0, h / 2.0 + th / 2.0 - 0.004, 0.0])
     mob = VGroup(base, deck)
-    _apply_level_tilt(mob, tilt_deg)
+    apply_level_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.base = base
     mob.deck = deck
@@ -780,8 +780,8 @@ def tower_3d(
     """Parameterized faceted 3D architectural tower with upright level-base shading and optional flush top cap."""
     w, h, d = max(0.30, float(width)), max(0.60, float(height)), max(0.20, float(depth))
     safe_accent = _ui_color(accent, bg)
-    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
-    body = _faceted_prism(
+    edge_col = resolve_high_contrast_rim(C.BORDER, color, bg)
+    body = faceted_prism(
         [w, h, d],
         color,
         fill_opacity=float(fill_opacity),
@@ -790,7 +790,7 @@ def tower_3d(
         edge_stroke_opacity=0.82,
     )
     crown_h = max(0.04, min(0.10, h * 0.05))
-    crown = _faceted_prism(
+    crown = faceted_prism(
         [w * 1.03, crown_h, d * 1.03],
         safe_accent,
         fill_opacity=0.98,
@@ -803,7 +803,7 @@ def tower_3d(
     if cap_color is not None:
         safe_cap = _ui_color(cap_color, bg)
         ch = max(0.04, float(cap_height)) if cap_height is not None else max(0.06, min(0.12, h * 0.07))
-        cap = _faceted_prism(
+        cap = faceted_prism(
             [w * 0.88, ch, d * 0.88],
             safe_cap,
             fill_opacity=0.96,
@@ -822,7 +822,7 @@ def tower_3d(
         step_y = (top_y - bot_y) / max(1, n_floors - 1) if n_floors > 1 else 0.0
         for idx in range(n_floors):
             cy = top_y - idx * step_y if n_floors > 1 else 0.0
-            band = _faceted_prism(
+            band = faceted_prism(
                 [w * 0.74, band_h, 0.016],
                 safe_accent,
                 fill_opacity=0.92,
@@ -834,7 +834,7 @@ def tower_3d(
 
     parts = [body, crown, cap, bands] if cap is not None else [body, crown, bands]
     mob = VGroup(*parts)
-    _apply_tilt(mob, tilt_deg)
+    apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.body = body
     mob.crown = crown
@@ -859,10 +859,10 @@ def cabinet_3d(
     w, h, d = max(0.45, float(width)), max(0.70, float(height)), max(0.25, float(depth))
     eff_color = C.SURFACE_ELEVATED if str(color).strip().upper() == str(C.SURFACE_DEEP).strip().upper() else color
     safe_accent = _ui_color(accent, bg)
-    chassis_edge = _resolve_high_contrast_rim(C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
-    bay_rim_color = _resolve_high_contrast_rim(safe_accent, C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
+    chassis_edge = resolve_high_contrast_rim(C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
+    bay_rim_color = resolve_high_contrast_rim(safe_accent, C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
 
-    chassis = _faceted_prism(
+    chassis = faceted_prism(
         [w, h, d],
         eff_color,
         fill_opacity=float(fill_opacity),
@@ -884,7 +884,7 @@ def cabinet_3d(
         top_y = usable_h / 2.0 - bay_h / 2.0
         for idx in range(n_bays):
             cy = top_y - idx * (bay_h + bay_gap)
-            bay_frame = _faceted_prism(
+            bay_frame = faceted_prism(
                 [w * 0.86, bay_h * 1.05, 0.016],
                 bay_rim_color,
                 fill_opacity=0.96,
@@ -894,7 +894,7 @@ def cabinet_3d(
                 top_lift=0.22,
             )
             bay_frame.move_to([0.0, cy, front_z])
-            slot = _faceted_prism(
+            slot = faceted_prism(
                 [w * 0.80, bay_h * 0.82, 0.020],
                 C.SURFACE_ALT,
                 fill_opacity=0.98,
@@ -906,7 +906,7 @@ def cabinet_3d(
                 right_shade=-0.18,
             )
             slot.move_to([0.0, cy, front_z + 0.020])
-            led = _faceted_prism(
+            led = faceted_prism(
                 [max(0.045, w * 0.08), max(0.028, bay_h * 0.28), 0.020],
                 safe_accent,
                 fill_opacity=0.99,
@@ -922,7 +922,7 @@ def cabinet_3d(
             bays_grp.add(bay_entry)
 
     mob = VGroup(chassis, bays_grp)
-    _apply_tilt(mob, tilt_deg)
+    apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.chassis = chassis
     mob.bays = bays_grp
@@ -931,7 +931,17 @@ def cabinet_3d(
     return mob
 
 
-def _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg):
+def server_rack_3d(
+    width: float = 3.85,
+    accent: str = C.SKY_TINT,
+    *,
+    blade_count: int = 3,
+    fill_color: str = C.NAVY_SURFACE,
+    gold_accent: str = C.GOLD,
+    tilt_deg=(14, 0),
+) -> VGroup:
+    """Unified true-3D server rack with stacked blades, status LEDs, vents, and plinth."""
+    col, gold_c = _ui_color(accent, C.BG), _ui_color(gold_accent, C.BG)
     blade_depth, front_z = 0.22, 0.122
     blades = VGroup()
     for idx in range(blade_count):
@@ -946,10 +956,87 @@ def _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg):
     blades.arrange(DOWN, buff=0.15)
     rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None).next_to(blades, DOWN, buff=0.06)
     rack3d = VGroup(blades, rack_plinth)
-    _apply_tilt(rack3d, tilt_deg)
+    apply_tilt(rack3d, tilt_deg)
     frame_3d_safe(rack3d)
     rack3d.blades, rack3d.plinth = blades, rack_plinth
     return rack3d
+
+
+def parliament_hemicycle_3d(
+    *,
+    present_ratio: float = 261.0 / 329.0,
+    radius: float = 1.60,
+    present_color: str = C.TEAL,
+    absent_color: str = C.CORAL,
+    podium_color: str = C.GOLD,
+    tilt_deg=(18, 0),
+    bg: str = C.BG,
+):
+    """3D tiered semi-circular parliament hemicycle chamber with central podium dais."""
+    safe_pres = _ui_color(present_color, bg)
+    safe_abs = _ui_color(absent_color, bg)
+    safe_pod = _ui_color(podium_color, bg)
+    r_base = max(0.75, float(radius))
+
+    dais = pedestal_3d(
+        width=r_base * 2.15,
+        height=0.14,
+        depth=0.52,
+        color=C.SURFACE_ELEVATED,
+        top_color=safe_pod,
+        top_height=0.04,
+        tilt_deg=(0, 0),
+        bg=bg,
+    )
+    dais.move_to([0.0, -0.14, 0.0])
+
+    podium = faceted_prism(
+        [r_base * 0.42, 0.22, 0.26],
+        safe_pod,
+        fill_opacity=0.96,
+        edge_color=resolve_high_contrast_rim(C.CREAM, safe_pod, bg),
+        edge_stroke_width=1.1,
+        edge_stroke_opacity=0.90,
+        top_lift=0.22,
+    )
+    podium.move_to([0.0, 0.06, 0.10])
+
+    tiers = (
+        (r_base * 0.56, 9, 0.16),
+        (r_base * 0.80, 13, 0.22),
+        (r_base * 1.04, 17, 0.28),
+    )
+    total_seats = sum(n for _, n, _ in tiers)
+    present_n = max(0, min(total_seats, int(round(total_seats * float(present_ratio)))))
+    seat_blocks = VGroup()
+    seat_idx = 0
+    for tr, count, tier_h in tiers:
+        for i in range(count):
+            ang = math.pi * (i / max(1, count - 1))
+            sx = tr * math.cos(ang)
+            sy = tr * math.sin(ang) * 0.62 + 0.10
+            is_pres = seat_idx < present_n
+            scol = safe_pres if is_pres else safe_abs
+            seat = faceted_prism(
+                [0.14, tier_h, 0.14],
+                scol,
+                fill_opacity=0.95 if is_pres else 0.72,
+                edge_color=resolve_high_contrast_rim(C.CREAM, scol, bg),
+                edge_stroke_width=0.75,
+                edge_stroke_opacity=0.85,
+                top_lift=0.24,
+            )
+            seat.move_to([sx, sy, 0.04 + tier_h * 0.25])
+            seat_blocks.add(seat)
+            seat_idx += 1
+
+    mob = VGroup(dais, seat_blocks, podium)
+    apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mob.dais = dais
+    mob.podium = podium
+    mob.seats = seat_blocks
+    return mob
 
 
 def server_rack(
@@ -975,7 +1062,14 @@ def server_rack(
         mini.blades = slots
         return mini
     if mode == "3d":
-        return _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg)
+        return server_rack_3d(
+            width=width,
+            accent=accent,
+            blade_count=blade_count,
+            fill_color=fill_color,
+            gold_accent=gold_accent,
+            tilt_deg=tilt_deg,
+        )
 
     def _build_blade(bw: float) -> VGroup:
         blade_h = 0.48
@@ -1023,9 +1117,11 @@ __all__ = [
     "cylinder_3d",
     "dossier_3d",
     "frame_3d_safe",
+    "parliament_hemicycle_3d",
     "pedestal_3d",
     "plinth_3d",
     "radial_gauge_3d",
     "server_rack",
+    "server_rack_3d",
     "tower_3d",
 ]

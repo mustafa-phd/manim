@@ -6,6 +6,9 @@ opt-in `panel()` primitive alongside `RTLGrid`/`rtl_grid`, `equalize_card_height
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any
+
 from manim import (
     DOWN,
     LEFT,
@@ -23,15 +26,15 @@ from manim import (
     VGroup,
 )
 
-from components.arabic import _default_kufi_weight, ar_paragraph, ar_title
+from components.arabic import default_kufi_weight, ar_paragraph, ar_title
 from components.badges import bignum, fit_arabic_text, icon_text_row, pct_num, qmark, safe_deep_icon
 from components.layout import (
     LayoutOverflowError,
     SAFE_X,
     SAFE_Y,
     SAFE_Y_BOTTOM,
-    _align_opposite_y,
-    _resolve_primary_visual_target,
+    align_opposite_y,
+    resolve_primary_visual_target,
     ar_single_label,
     centered_stack,
     divider,
@@ -45,13 +48,14 @@ from components.layout import (
     scaled_ar_label,
 )
 from components.realmedia import PORTRAIT_ASPECT_RATIO, enforce_uniform_portrait_dimensions
-from components.three_d import _faceted_prism
+from components.three_d import faceted_prism
 from components.tokens import (
     C,
     MAIN_TITLE_DEFAULT_PT,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SCALE_HIERARCHY,
+    SIZE,
     WCAG_AA_LARGE,
     alpha_composite_hex,
     contrast_ratio,
@@ -67,7 +71,7 @@ CARD_MIN_PAD_Y = 0.48
 CARD_DEFAULT_TOP_PAD = 0.30
 
 
-def _build_card_shell(
+def build_card_shell(
     width,
     height,
     radius,
@@ -105,7 +109,7 @@ def _build_card_shell(
 
     layers = []
     if depth_3d:
-        plinth = _faceted_prism(
+        plinth = faceted_prism(
             [width, height, 0.24],
             C.SHADOW,
             fill_opacity=1.0,
@@ -168,7 +172,7 @@ def _rebuild_card_shell_in_place(
     prev_cy = float(card.get_center()[1])
     prev_top = float(card.get_top()[1])
     right_pad = float(spec.get("right_pad", 0.34))
-    new_shell = _build_card_shell(
+    new_shell = build_card_shell(
         width,
         height,
         spec["radius"],
@@ -392,7 +396,7 @@ def _center_shorter_column_vertically(a_mobs, b_mobs, y_bot: float, y_top: float
 
     def _primary_cy(mobs, fallback_cy: float) -> float:
         if len(mobs) == 1:
-            vis = _resolve_primary_visual_target(mobs[0])
+            vis = resolve_primary_visual_target(mobs[0])
             if vis is not None:
                 return float(vis.get_y())
         return fallback_cy
@@ -887,9 +891,9 @@ class RTLGrid:
         row = rtl_row(right_mob, left_mob, buff=eff_buff, aligned_edge=aligned_edge)
         resolved_y_target = align_y_target
         if resolved_y_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
-            resolved_y_target = _resolve_primary_visual_target(right_mob) or _resolve_primary_visual_target(left_mob)
+            resolved_y_target = resolve_primary_visual_target(right_mob) or resolve_primary_visual_target(left_mob)
         if resolved_y_target is not None:
-            _align_opposite_y(right_mob, left_mob, resolved_y_target)
+            align_opposite_y(right_mob, left_mob, resolved_y_target)
         placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
         return self._annotate_split_result(placed, right_mob, left_mob, pri_ratio, pri_budget, sec_budget, avail_w)
 
@@ -916,7 +920,7 @@ class RTLGrid:
             aligned_edge=aligned_edge,
         )
         if align_y_target is not None:
-            _align_opposite_y(portrait_mob, content_mob, align_y_target)
+            align_opposite_y(portrait_mob, content_mob, align_y_target)
         return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
 
 
@@ -1359,91 +1363,115 @@ def _phone_arrange_inner_stack(ui_sections: list, inner_max_w: float, inner_top_
     return inner_stack
 
 
+@dataclass(frozen=True)
+class PhoneSpec:
+    """Typed configuration spec for ``smartphone_mockup``."""
+
+    width: float = 2.08
+    height: float = 4.20
+    target_height: float | None = None
+    accent: str = C.TEAL
+    status_color: str | None = None
+    title_text: str | None = None
+    sub_text: str | None = None
+    badge_text: str | None = None
+    icon_name: str = "grid-fill"
+    emblem_text: str | None = None
+    emblem_mob: Any = None
+    extra_content: Any = None
+    show_qr: bool = True
+    show_chip: bool = True
+    show_bars: bool = True
+    show_app_grid: bool = False
+    app_icons: tuple[tuple[str, str], ...] | None = None
+    show_dock: bool = False
+    dock_icons: tuple[tuple[str, str], ...] | None = None
+    show_status_chrome: bool = False
+    show_bio_header: bool = True
+    show_scan_arc: bool = True
+    bar_values: tuple[tuple[float, str], ...] | None = None
+    custom_bars: Any = None
+    title_size: int = 36
+    sub_size: int = 28
+    badge_size: int = 38
+    caption_text: str | None = None
+    caption_color: str | None = None
+    caption_size: int = 42
+    caption_max_width: float = 3.80
+    caption_buff: float = 0.22
+
+
 def smartphone_mockup(
+    spec: PhoneSpec | None = None,
     *,
-    width: float = 2.08,
-    height: float = 4.20,
-    target_height: float | None = None,
-    accent: str = C.TEAL,
-    status_color: str | None = None,
+    accent: str | None = None,
     title_text: str | None = None,
     sub_text: str | None = None,
     badge_text: str | None = None,
-    icon_name: str = "grid-fill",
-    emblem_text: str | None = None,
-    emblem_mob=None,
-    extra_content=None,
-    show_qr: bool = True,
-    show_chip: bool = True,
-    show_bars: bool = True,
-    show_app_grid: bool = False,
-    app_icons: tuple[tuple[str, str], ...] | None = None,
-    show_dock: bool = False,
-    dock_icons: tuple[tuple[str, str], ...] | None = None,
-    show_status_chrome: bool = False,
-    show_bio_header: bool = True,
-    show_scan_arc: bool = True,
-    bar_values: tuple[tuple[float, str], ...] | None = None,
-    custom_bars=None,
-    title_size: int = 36,
-    sub_size: int = 28,
-    badge_size: int = 38,
-    caption_text: str | None = None,
-    caption_color: str | None = None,
-    caption_size: int = 42,
-    caption_max_width: float = 3.80,
-    caption_buff: float = 0.22,
+    icon_name: str | None = None,
 ):
     """Episode-agnostic tall modern smartphone vector mockup at canonical `9:19.5` scale."""
+    cfg = spec or PhoneSpec()
+    eff_accent = cfg.accent if accent is None else accent
+    eff_title = cfg.title_text if title_text is None else title_text
+    eff_sub = cfg.sub_text if sub_text is None else sub_text
+    eff_badge = cfg.badge_text if badge_text is None else badge_text
+    eff_icon = cfg.icon_name if icon_name is None else icon_name
+
     ref_w, ref_h = 2.08, 4.50
     bezel, screen, scr_w, island, status_chrome, status_pill, home_bar = _phone_shell_and_chrome(
-        ref_w, ref_h, accent, icon_name, show_status_chrome,
+        ref_w, ref_h, eff_accent, eff_icon, cfg.show_status_chrome,
     )
     inner_max_w = scr_w - 0.24
     inner_top_y, inner_bot_y = float(island.get_bottom()[1]) - 0.12, float(home_bar.get_top()[1]) + 0.12
 
     ui_sections, chip_grp, verified, scan_arc, icon_mob, bio_ring = _phone_emblem_header(
-        inner_max_w, accent, accent if status_color is None else status_color, icon_name, emblem_text, emblem_mob,
-        show_chip=show_chip, show_app_grid=show_app_grid, show_scan_arc=show_scan_arc, show_bio_header=show_bio_header,
+        inner_max_w, eff_accent, eff_accent if cfg.status_color is None else cfg.status_color,
+        eff_icon, cfg.emblem_text, cfg.emblem_mob,
+        show_chip=cfg.show_chip, show_app_grid=cfg.show_app_grid,
+        show_scan_arc=cfg.show_scan_arc, show_bio_header=cfg.show_bio_header,
     )
     text_secs, badge_mob, title_mob, sub_mob = _phone_text_sections(
-        inner_max_w, accent, badge_text, title_text, sub_text,
-        badge_size=badge_size, title_size=title_size, sub_size=sub_size,
+        inner_max_w, eff_accent, eff_badge, eff_title, eff_sub,
+        badge_size=cfg.badge_size, title_size=cfg.title_size, sub_size=cfg.sub_size,
     )
     ui_sections.extend(text_secs)
 
     app_tiles_grp = Group()
-    if show_app_grid:
-        app_tiles_grp, app_section = _phone_app_grid(inner_max_w, accent, app_icons)
+    if cfg.show_app_grid:
+        app_tiles_grp, app_section = _phone_app_grid(inner_max_w, eff_accent, cfg.app_icons)
         ui_sections.append(app_section)
-    if extra_content is not None:
-        if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
-            fit_box_with_font_tracking(extra_content, max_width=inner_max_w)
-        ui_sections.append(extra_content)
+    if cfg.extra_content is not None:
+        if float(cfg.extra_content.width) > inner_max_w and float(cfg.extra_content.width) > 1e-6:
+            fit_box_with_font_tracking(cfg.extra_content, max_width=inner_max_w)
+        ui_sections.append(cfg.extra_content)
 
-    qr_grp, bars, qr_bar_section = _phone_qr_and_bars(inner_max_w, accent, show_qr, show_bars, bar_values, custom_bars)
+    qr_grp, bars, qr_bar_section = _phone_qr_and_bars(
+        inner_max_w, eff_accent, cfg.show_qr, cfg.show_bars, cfg.bar_values, cfg.custom_bars,
+    )
     if qr_bar_section is not None:
         ui_sections.append(qr_bar_section)
 
-    dock_grp = _phone_dock(inner_max_w, accent, home_bar, dock_icons) if show_dock else Group()
-    content_bot_y = (float(dock_grp.get_top()[1]) + 0.14) if show_dock else inner_bot_y
-    inner_stack = _phone_arrange_inner_stack(ui_sections, inner_max_w, inner_top_y, content_bot_y, show_app_grid)
+    dock_grp = _phone_dock(inner_max_w, eff_accent, home_bar, cfg.dock_icons) if cfg.show_dock else Group()
+    content_bot_y = (float(dock_grp.get_top()[1]) + 0.14) if cfg.show_dock else inner_bot_y
+    inner_stack = _phone_arrange_inner_stack(ui_sections, inner_max_w, inner_top_y, content_bot_y, cfg.show_app_grid)
 
     for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome, chip_grp):
         if m is not None:
             mark_lint_ignore(m)
 
-    desired_h = float(target_height) if target_height is not None else min(float(height), float(width) * (ref_h / ref_w))
+    desired_h = float(cfg.target_height) if cfg.target_height is not None else min(float(cfg.height), float(cfg.width) * (ref_h / ref_w))
     phone, caption_mob = _phone_assemble_body(
         bezel, screen, status_pill, inner_stack, dock_grp, home_bar,
-        show_dock=show_dock, target_height=desired_h, caption_text=caption_text, caption_color=caption_color,
-        caption_size=caption_size, caption_max_width=caption_max_width, caption_buff=caption_buff, accent=accent,
+        show_dock=cfg.show_dock, target_height=desired_h, caption_text=cfg.caption_text,
+        caption_color=cfg.caption_color, caption_size=cfg.caption_size,
+        caption_max_width=cfg.caption_max_width, caption_buff=cfg.caption_buff, accent=eff_accent,
     )
     phone.bezel, phone.screen, phone.scan_arc, phone.bio_ring = bezel, screen, scan_arc, bio_ring
     phone.drop_shadow, phone.chassis_edge, phone.top_rim = bezel.drop_shadow, bezel.chassis_edge, bezel.top_rim
     phone.icon_mob, phone.qr, phone.bars, phone.verified = icon_mob, qr_grp, bars, verified
     phone.title_mob, phone.sub_mob, phone.badge_mob, phone.caption_mob = title_mob, sub_mob, badge_mob, caption_mob
-    phone.extra_content, phone.app_tiles, phone.dock, phone.status_chrome = extra_content, app_tiles_grp, dock_grp, status_chrome
+    phone.extra_content, phone.app_tiles, phone.dock, phone.status_chrome = cfg.extra_content, app_tiles_grp, dock_grp, status_chrome
     return phone
 
 
@@ -1463,7 +1491,7 @@ def editorial_line(
     """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
     eff_size = max(MIN_FONT_SIZE, int(size))
     eff_weight = (
-        _default_kufi_weight(eff_size, role=role)
+        default_kufi_weight(eff_size, role=role)
         if (weight is None and role is not None)
         else (weight if weight is not None else "Regular")
     )
@@ -1570,7 +1598,241 @@ def boxless_callout(
     return row
 
 
+BANK_CARD_ASPECT_RATIO = 85.60 / 53.98   # ISO/IEC 7810 ID-1 (~1.586:1)
+BROWSER_SCREEN_ASPECT_RATIO = 16.0 / 10.0  # 16:10 desktop browser viewport (1.6:1)
+
+
+def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
+    """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
+    chip_grp = None
+    if show_chip:
+        cw, ch = eff_w * 0.145, eff_h * 0.185
+        chip_rect = RoundedRectangle(
+            corner_radius=ch * 0.18, width=cw, height=ch,
+            fill_color=C.GOLD, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * (cw * 0.42), RIGHT * (cw * 0.42), color=C.BG_DEEP, stroke_width=1.2)
+        chip_v1 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(LEFT * (cw * 0.16))
+        chip_v2 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(RIGHT * (cw * 0.16))
+        chip_grp = VGroup(chip_rect, chip_h, chip_v1, chip_v2).move_to(
+            [float(body.get_right()[0]) - eff_w * 0.18, float(body.get_center()[1]) + eff_h * 0.04, 0.0]
+        )
+
+    contactless = None
+    if show_contactless:
+        contactless = VGroup(
+            *[
+                Arc(
+                    radius=eff_h * (0.060 + idx * 0.045), start_angle=-0.65, angle=1.30,
+                    color=C.CREAM, stroke_width=1.7, stroke_opacity=0.92 - idx * 0.06,
+                )
+                for idx in range(3)
+            ]
+        ).move_to([float(body.get_left()[0]) + eff_w * 0.16, float(body.get_center()[1]) + eff_h * 0.04, 0.0])
+    return chip_grp, contactless
+
+
+def bank_card_mockup(
+    *,
+    width: float | None = 3.80,
+    height: float | None = None,
+    accent: str = C.GOLD,
+    card_color: str = C.SURFACE_ELEVATED,
+    brand_text: str | None = None,
+    holder_text: str | None = None,
+    number_text: str | None = None,
+    show_chip: bool = True,
+    show_contactless: bool = True,
+    show_stripe: bool = False,
+    bg: str = C.BG,
+):
+    """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(0.90, float(height))
+        eff_w = eff_h * BANK_CARD_ASPECT_RATIO
+    else:
+        eff_w = max(1.40, float(width if width is not None else 3.80))
+        eff_h = eff_w / BANK_CARD_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = eff_h * 0.085
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
+        fill_color=C.SHADOW, fill_opacity=0.45, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
+    ).shift(RIGHT * 0.08 + DOWN * 0.09)
+    body = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=card_color, fill_opacity=0.96, stroke_color=safe_accent, stroke_width=2.6,
+    )
+    accent_band = RoundedRectangle(
+        corner_radius=0.02, width=eff_w * 0.90, height=eff_h * 0.045,
+        fill_color=safe_accent, fill_opacity=0.88, stroke_width=0,
+    ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
+
+    parts: list = [drop_shadow, body, accent_band]
+    if show_stripe:
+        parts.append(
+            Rectangle(width=eff_w * 0.99, height=eff_h * 0.18, fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0)
+            .move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        )
+
+    chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
+    parts.extend(item for item in (chip_grp, contactless) if item is not None)
+
+    brand_mob = number_mob = holder_mob = None
+    if brand_text:
+        brand_mob = fit_arabic_text(
+            str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(brand_mob)
+    if number_text:
+        number_mob = bignum(str(number_text), size=MIN_FONT_SIZE, color=C.TEXT, bg=card_color, weight="NORMAL")
+        max_num_w = eff_w * 0.80
+        cur_num_w = float(number_mob.width)
+        if cur_num_w > max_num_w and cur_num_w > 1e-6:
+            scale_with_font_tracking(number_mob, max_num_w / cur_num_w, base_font_size=MIN_FONT_SIZE)
+        number_mob.move_to([0.0, float(body.get_center()[1]) - eff_h * 0.16, 0.0])
+        parts.append(number_mob)
+    if holder_text:
+        holder_mob = fit_arabic_text(
+            str(holder_text), max_width=eff_w * 0.78, size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
+        parts.append(holder_mob)
+
+    card = Group(*parts)
+    card.card_body, card.drop_shadow = body, drop_shadow
+    card.chip, card.contactless = chip_grp, contactless
+    card.brand_mob, card.number_mob, card.holder_mob = brand_mob, number_mob, holder_mob
+    card.card_width, card.card_height, card.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return card
+
+
+def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, show_url_bar: bool, url_text: str | None):
+    """Build the top browser toolbar, traffic-light controls, and optional URL bar."""
+    chrome_h = max(0.32, eff_h * 0.12)
+    chrome_bar = Rectangle(
+        width=eff_w - 0.06, height=chrome_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.0, stroke_width=0,
+    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
+    chrome_div = divider(color=C.CREAM, width=eff_w - 0.06, stroke_width=1.4, opacity=0.85).move_to(
+        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+    )
+    parts: list = [chrome_bar, chrome_div]
+    chrome_mobs: list = [chrome_bar, chrome_div]
+
+    if show_controls:
+        dot_r = min(0.055, chrome_h * 0.16)
+        ctrl_dots = VGroup(
+            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
+        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
+            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
+        )
+        parts.append(ctrl_dots)
+        chrome_mobs.append(ctrl_dots)
+
+    url_bar = url_mob = None
+    if show_url_bar:
+        url_w, url_h = eff_w * 0.62, chrome_h * 0.56
+        url_bar = RoundedRectangle(
+            corner_radius=url_h / 2.0, width=url_w, height=url_h,
+            fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.4, stroke_opacity=0.78,
+        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
+        parts.append(url_bar)
+        chrome_mobs.append(url_bar)
+        if url_text:
+            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
+            fit_box_with_font_tracking(
+                url_mob, max_width=url_w * 0.86, max_height=url_h * 0.72, base_font_size=MIN_FONT_SIZE,
+            )
+            url_mob.move_to(url_bar.get_center())
+            parts.append(url_mob)
+    return chrome_h, chrome_bar, url_bar, url_mob, parts, chrome_mobs
+
+
+def _browser_viewport(chrome_bar, eff_w: float, eff_h: float, chrome_h: float, title_text: str | None, content_mob):
+    """Build the browser viewport rectangle and fit optional title + content inside it."""
+    vp_w = eff_w - 0.16
+    vp_h = max(0.80, eff_h - chrome_h - 0.18)
+    viewport = Rectangle(
+        width=vp_w, height=vp_h,
+        fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.2, stroke_opacity=0.75,
+    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
+
+    title_mob = None
+    inner_items: list = []
+    if title_text:
+        title_mob = fit_arabic_text(
+            str(title_text), max_width=vp_w * 0.86, size=SIZE.subhead, color=C.CREAM, bg=C.BG_DEEP,
+            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="Bold",
+        )
+        inner_items.append(title_mob)
+    if content_mob is not None:
+        inner_items.append(content_mob)
+
+    inner = None
+    if inner_items:
+        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
+        fit_box_with_font_tracking(inner, max_width=vp_w * 0.88, max_height=vp_h * 0.86)
+        inner.move_to(viewport.get_center())
+    return viewport, title_mob, inner
+
+
+def browser_screen_mockup(
+    *,
+    width: float | None = 5.60,
+    height: float | None = None,
+    accent: str = C.TEAL,
+    url_text: str | None = None,
+    title_text: str | None = None,
+    content_mob=None,
+    show_controls: bool = True,
+    show_url_bar: bool = True,
+    bg: str = C.BG,
+):
+    """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(1.60, float(height))
+        eff_w = eff_h * BROWSER_SCREEN_ASPECT_RATIO
+    else:
+        eff_w = max(2.40, float(width if width is not None else 5.60))
+        eff_h = eff_w / BROWSER_SCREEN_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = min(0.18, eff_h * 0.045)
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.08, height=eff_h + 0.08,
+        fill_color=C.SHADOW, fill_opacity=0.46, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
+    ).shift(RIGHT * 0.09 + DOWN * 0.10)
+    frame = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=safe_accent, stroke_width=2.6,
+    )
+
+    chrome_h, chrome_bar, url_bar, url_mob, bar_parts, _bar_chrome = _browser_chrome_bar(
+        frame, eff_w, eff_h, show_controls, show_url_bar, url_text,
+    )
+    viewport, title_mob, inner = _browser_viewport(chrome_bar, eff_w, eff_h, chrome_h, title_text, content_mob)
+
+    parts: list = [drop_shadow, frame, *bar_parts, viewport]
+    if inner is not None:
+        parts.append(inner)
+
+    browser = Group(*parts)
+    browser.frame, browser.drop_shadow = frame, drop_shadow
+    browser.chrome_bar, browser.url_bar = chrome_bar, url_bar
+    browser.viewport, browser.screen = viewport, viewport
+    browser.url_mob, browser.title_mob, browser.content_mob = url_mob, title_mob, content_mob
+    browser.screen_width, browser.screen_height, browser.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return browser
+
+
 __all__ = [
+    "BANK_CARD_ASPECT_RATIO",
+    "BROWSER_SCREEN_ASPECT_RATIO",
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
     "RTLGrid",
@@ -1578,7 +1840,10 @@ __all__ = [
     "card_row",
     "layout_portrait_shot",
     "equalize_card_heights",
+    "PhoneSpec",
     "smartphone_mockup",
+    "bank_card_mockup",
+    "browser_screen_mockup",
     "editorial_line",
     "editorial_list",
     "bottom_strip",

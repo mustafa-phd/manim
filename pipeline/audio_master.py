@@ -57,7 +57,6 @@ from pipeline import captions as cap_mod
 from pipeline import localization_and_publish as _lap
 from pipeline import qc_core as _qc_core
 from pipeline.common import (
-    CANONICAL_EXPORT_PROFILES,
     DEFAULT_PACKAGE_TIMEOUT,
     DUBBING_SFX_GAIN_BOUNDS_DB,
     EXPORT_PROFILE_ALIASES,
@@ -76,7 +75,6 @@ from pipeline.common import (
     ffprobe_json,
     ffprobe_typed,
     probe_media,
-    project_export_profile,
     read_json_file,
     require_online,
     resolve_export_profile_name,
@@ -94,27 +92,15 @@ from pipeline.episode import (
     DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
     DELIVER_DIR,
     DIST_DIR as DIST_DIR,
+    EXPORT_PROFILES,
     REPO_ROOT,
     SCRIPT_PATH,
-    load_episode_config,
-    load_episode_plugin,
     resolve_episode_dist_dir,
     resolve_episode_script_path,
 )
 
 PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 SFX_DIR = REPO_ROOT / "assets" / "sfx"
-
-_ep_plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
-_ep_cfg = load_episode_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
-_DEFAULT_OUTPUT_STEM = (
-    _ep_plugin.output_stem
-    if (_ep_plugin is not None and _ep_plugin.output_stem)
-    else (
-        str(getattr(_ep_cfg, "DEFAULT_OUTPUT_STEM", "") or "")
-        or DEFAULT_EPISODE_SLUG.replace("-", "_")
-    )
-)
 
 # Strict institutional Arabic font (never falls back to system sans-serif/DejaVu)
 AR_FONT = "Noto Kufi Arabic"
@@ -440,12 +426,6 @@ def _color_flags_for_spec(spec: Mapping[str, object] | None = None) -> list[str]
     del spec
     return list(BT709_COLOR_FLAGS)
 
-
-# Canonical main 16:9 delivery export profiles projected directly from pipeline.common.CANONICAL_EXPORT_PROFILES
-EXPORT_PROFILES: dict[str, dict[str, object]] = {
-    name: project_export_profile(name, view="mastering", output_stem=_DEFAULT_OUTPUT_STEM)
-    for name in CANONICAL_EXPORT_PROFILES
-}
 
 # Optimal Gemini 3.8 Flash TTS audio ingest, resampling, broadcast voice clarity,
 # two-pass EBU R128 loudness normalization, and AAC-LC delivery specification.
@@ -5515,6 +5495,76 @@ def _am_probe_export_durations_and_loudnorm(
     return eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured, pre_loudnorm_gain_db
 
 
+def _am_prepare_export_audio(
+    video_path: Path,
+    out_file: Path,
+    spec: Mapping[str, object],
+    *,
+    audio_path: Path | None,
+    music_path: Path | None,
+    timeline_path: Path | None,
+    music_db: float | None,
+    eff_standard: str,
+    tension_ducking: bool,
+    auto_discover_timeline: bool,
+    apply_loudnorm: bool,
+    measured_loudnorm: Mapping[str, object] | None,
+    use_soxr: bool | None,
+    tts_mastering: bool,
+    voice_pcm: bool,
+    video_duration: float | None,
+    aac_headroom: bool,
+    has_audio: bool,
+    timeout: float,
+) -> tuple[Path | None, bool, Mapping[str, object] | None, tempfile.TemporaryDirectory[str] | None, Path | None]:
+    """Prepare mixed, mastered, or PCM-wrapped audio track for export_for_profile."""
+    tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
+    tmp_mix_wav: Path | None = None
+    eff_audio_path, eff_apply_loudnorm, eff_measured = audio_path, bool(apply_loudnorm), measured_loudnorm
+    eff_voice_pcm = bool(voice_pcm)
+    eff_timeline = timeline_path
+    if eff_audio_path is not None and eff_timeline is None and auto_discover_timeline:
+        eff_timeline = discover_sfx_timeline()
+    sounds = _load_timeline_sounds(eff_timeline) if eff_audio_path is not None else []
+    needs_mix = eff_audio_path is not None and (music_path is not None or bool(sounds))
+
+    if has_audio:
+        if needs_mix:
+            if _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
+                tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
+                eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
+                eff_voice_pcm = False
+            eff_music_db, _, _ = resolve_music_headroom_db(
+                requested_music_db=float(music_db) if music_db is not None else None,
+                has_sfx=(music_path is not None and bool(sounds)),
+                tension_events=sounds if music_path is not None else None,
+                wcag_headroom_db=WCAG_BG_HEADROOM_DB,
+            )
+            tmp_mix_wav = _am_run_tension_ducking_premix(
+                video_path, eff_audio_path, out_file,
+                music_path=music_path, sounds=sounds, music_db=eff_music_db, standard=eff_standard,
+                base_dir=None, eff_voice_base_dir=None, voice_pcm_flag=eff_voice_pcm,
+                tts_mastering_flag=bool(tts_mastering), timeout=timeout, duration=video_duration,
+                tension_ducking=bool(tension_ducking), use_soxr=use_soxr,
+            )
+            eff_audio_path = tmp_mix_wav
+        elif tts_mastering:
+            tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
+            mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
+            tts_src = Path(eff_audio_path) if eff_audio_path is not None else video_path
+            master_gemini_tts_wav(
+                tts_src, mastered_wav, profile_name=str(spec["name"]),
+                standard=eff_standard, output_format="wav", use_soxr=use_soxr,
+                voice_pcm=eff_voice_pcm if eff_audio_path is not None else False,
+                aac_headroom=aac_headroom, timeout=timeout,
+            )
+            eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
+        elif eff_audio_path is not None and _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
+            tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
+            eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
+    return eff_audio_path, eff_apply_loudnorm, eff_measured, tmp_tts_dir, tmp_mix_wav
+
+
 def export_for_profile(
     video_path: str | Path,
     out_path: str | Path,
@@ -5550,12 +5600,9 @@ def export_for_profile(
     _validate_profile_ffmpeg_capabilities(spec, probe_timeout=probe_timeout)
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
     out_file = _validate_safe_path(out_path, label="out_path").resolve()
-    if audio_path is not None:
-        audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
-    if music_path is not None:
-        music_path = _validate_safe_path(music_path, label="music_path").resolve()
-    if timeline_path is not None:
-        timeline_path = _validate_safe_path(timeline_path, label="timeline_path").resolve()
+    audio_path = _validate_safe_path(audio_path, label="audio_path").resolve() if audio_path is not None else None
+    music_path = _validate_safe_path(music_path, label="music_path").resolve() if music_path is not None else None
+    timeline_path = _validate_safe_path(timeline_path, label="timeline_path").resolve() if timeline_path is not None else None
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
     color_kw, in_interlaced, has_audio = _probe_export_input_media(video_path, audio_path=audio_path, probe_timeout=probe_timeout)
@@ -5573,61 +5620,15 @@ def export_for_profile(
     eff_tp = _effective_true_peak_dbtp(target_tp, aac_headroom=aac_headroom)
     tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
     tmp_mix_wav: Path | None = None
-    eff_audio_path, eff_apply_loudnorm, eff_measured = audio_path, bool(apply_loudnorm), measured_loudnorm
-    eff_voice_pcm = bool(voice_pcm)
     try:
-        eff_timeline = timeline_path
-        if eff_audio_path is not None and eff_timeline is None and auto_discover_timeline:
-            eff_timeline = discover_sfx_timeline()
-        sounds = _load_timeline_sounds(eff_timeline) if eff_audio_path is not None else []
-        needs_mix = eff_audio_path is not None and (music_path is not None or bool(sounds))
-
-        if has_audio:
-            if needs_mix:
-                if _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
-                    tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
-                    eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
-                    eff_voice_pcm = False
-                eff_music_db, _, _ = resolve_music_headroom_db(
-                    requested_music_db=float(music_db) if music_db is not None else None,
-                    has_sfx=(music_path is not None and bool(sounds)),
-                    tension_events=sounds if music_path is not None else None,
-                    wcag_headroom_db=WCAG_BG_HEADROOM_DB,
-                )
-                tmp_mix_wav = _am_run_tension_ducking_premix(
-                    video_path,
-                    eff_audio_path,
-                    out_file,
-                    music_path=music_path,
-                    sounds=sounds,
-                    music_db=eff_music_db,
-                    standard=eff_standard,
-                    base_dir=None,
-                    eff_voice_base_dir=None,
-                    voice_pcm_flag=eff_voice_pcm,
-                    tts_mastering_flag=bool(tts_mastering),
-                    timeout=timeout,
-                    duration=video_duration,
-                    tension_ducking=bool(tension_ducking),
-                    use_soxr=use_soxr,
-                )
-                eff_audio_path = tmp_mix_wav
-            elif tts_mastering:
-                tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
-                mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
-                tts_src = Path(eff_audio_path) if eff_audio_path is not None else video_path
-                master_gemini_tts_wav(
-                    tts_src, mastered_wav, profile_name=str(spec["name"]),
-                    standard=eff_standard,
-                    output_format="wav", use_soxr=use_soxr,
-                    voice_pcm=eff_voice_pcm if eff_audio_path is not None else False,
-                    aac_headroom=aac_headroom, timeout=timeout,
-                )
-                eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
-            elif eff_audio_path is not None and _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
-                tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
-                eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
-
+        eff_audio_path, eff_apply_loudnorm, eff_measured, tmp_tts_dir, tmp_mix_wav = _am_prepare_export_audio(
+            video_path, out_file, spec,
+            audio_path=audio_path, music_path=music_path, timeline_path=timeline_path, music_db=music_db,
+            eff_standard=eff_standard, tension_ducking=tension_ducking, auto_discover_timeline=auto_discover_timeline,
+            apply_loudnorm=apply_loudnorm, measured_loudnorm=measured_loudnorm, use_soxr=use_soxr,
+            tts_mastering=tts_mastering, voice_pcm=voice_pcm, video_duration=video_duration,
+            aac_headroom=aac_headroom, has_audio=has_audio, timeout=timeout,
+        )
         eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured, pre_loudnorm_gain_db = _am_probe_export_durations_and_loudnorm(
             video_path, Path(eff_audio_path) if eff_audio_path is not None else None,
             has_audio=has_audio, video_duration=video_duration, eff_apply_loudnorm=eff_apply_loudnorm,
@@ -5660,10 +5661,7 @@ def export_for_profile(
         if tmp_tts_dir is not None:
             tmp_tts_dir.cleanup()
     _verify_post_encode_av_parity(
-        out_file,
-        tolerance_frames=tolerance_frames,
-        src_video_info=src_video_info,
-        profile=str(spec["name"]),
+        out_file, tolerance_frames=tolerance_frames, src_video_info=src_video_info, profile=str(spec["name"]),
     )
     return out_file
 

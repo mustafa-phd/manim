@@ -47,9 +47,7 @@ from pipeline.episode import (
     resolve_episode_dir,
 )
 from pipeline.localization_and_publish import (
-    YT_HASHTAG_RE,
-    YT_PINNED_ENGAGEMENT_RE,
-    lint_yt_paste_block,
+    audit_youtube_paste_readiness,
     update_localized_description_chapters,
 )
 
@@ -2346,35 +2344,21 @@ def _st_lint_yt_blocks_and_ab_title(
     errors: list[str],
 ) -> None:
     """Validate YouTube Section 3/4 paste blocks, hashtags, pinned comment parity, and Section 1 A/B title."""
+    _ = (m_sec4, engagement_path)
     sec3_raw = extract_section3_youtube_description(meta_text)
     for label, txt in (("raw", sec3_raw), ("stripped", strip_markdown_for_youtube(sec3_raw))):
         if len(txt) > MAX_YOUTUBE_DESCRIPTION_CHARS:
             errors.append(f"{meta_path}: Section 3 {label} length ({len(txt)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
 
-    def _yt_body(sec_text: str) -> str:
-        s_lines = sec_text.splitlines()
-        return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
-
-    if (sec3_body := _yt_body(sec3_raw)):
-        lint_yt_paste_block(f"{meta_path} (Section 3)", sec3_body, errors)
-        sec3_hashtags = YT_HASHTAG_RE.findall(sec3_body)
-        m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
-        m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0)) if m_sec5 else None
-        required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
-        if required_hashtags:
-            if (missing_ht := [ht for ht in required_hashtags if ht not in sec3_hashtags]):
-                errors.append(f"{meta_path}: Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}")
-        elif len(sec3_hashtags) < 5:
-            errors.append(f"{meta_path}: Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})")
-
-    sec4_body = _yt_body(m_sec4.group(0)) if m_sec4 else ""
-    if sec4_body:
-        lint_yt_paste_block(f"{meta_path} (Section 4)", sec4_body, errors)
-    if eng_text and (m_eng_pin := YT_PINNED_ENGAGEMENT_RE.search(eng_text)):
-        eng_pin_body = m_eng_pin.group(1).strip()
-        lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
-        if sec4_body and eng_pin_body != sec4_body:
-            errors.append(f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim")
+    errors.extend(
+        audit_youtube_paste_readiness(
+            meta_path.parent,
+            str(meta_path.parent),
+            meta_text,
+            eng_text=eng_text,
+            require_five_hashtags_fallback=True,
+        )
+    )
 
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     cfg_ab_title = ""

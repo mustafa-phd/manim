@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import os
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -34,6 +35,19 @@ _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
 _DEFAULT_FRAME_HEIGHT = 8.0
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class StyleSpec:
+    """Shared visual styling tokens for parameterized component builders."""
+
+    color: str = "#F0B429"
+    accent: str = "#14B8A6"
+    bg: str = "#12002B"
+    label_size: int | None = None
+    label_weight: str = "Regular"
+    value_size: int | None = None
+    value_weight: str | None = None
 
 
 def _lin(c: float) -> float:
@@ -504,7 +518,7 @@ def safe_ui_opacity(fg_hex: str, bg_hex: str, opacity: float) -> float:
     return 1.0
 
 
-def _manim():
+def manim_mod():
     """Lazily import Manim only when building scene mobjects (keeps callers headless-safe)."""
     import manim
     return manim
@@ -769,7 +783,7 @@ EASE = SimpleNamespace(
 TITLE_SAFE, ACTION_SAFE = EBU_R95_TITLE_SAFE_RATIO, SMPTE_ST_2046_1_ACTION_SAFE
 
 
-def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
+def boxes_overlap(a, b, pad: float = 0.0) -> bool:
     """Return True if two 2D bounding boxes ``(x0, x1, y0, y1)`` or Manim mobjects overlap."""
     if not isinstance(a, (tuple, list)):
         a = (
@@ -906,7 +920,7 @@ def rtl_row(*items, buff=0.5, aligned_edge=None):
     Defaults to automatic vertical centering (`aligned_edge=ORIGIN`) so shorter
     elements/columns automatically center vertically against taller siblings.
     """
-    m = _manim()
+    m = manim_mod()
     edge = m.ORIGIN if aligned_edge is None else aligned_edge
     cls = m.VGroup if all(isinstance(it, m.VMobject) for it in items) else m.Group
     return cls(*reversed(items)).arrange(m.RIGHT, buff=buff, aligned_edge=edge)

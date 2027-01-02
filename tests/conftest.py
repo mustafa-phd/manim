@@ -443,11 +443,11 @@ def make_panel_box():
 
     def _build(w: float, h: float, accent=None, *, is_right: bool = False, content_align: str = "top"):
         from manim import Group, Rectangle
-        from components.cards import _build_card_shell
+        from components.cards import build_card_shell
         from components.tokens import C
 
         acc = C.GOLD if accent is None else accent
-        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, acc)
+        sh = build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, acc)
         body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
         grp = Group(sh, body)
         grp.shell, grp.content = sh, body

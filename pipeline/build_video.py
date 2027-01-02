@@ -885,12 +885,12 @@ def _sync_episode_chapters_from_srt(ep_dir: Path, ar_srt: Path, manifest_out: Pa
     if not anchors:
         return
     resolved_chapters = st.resolve_chapters_from_srt(ar_srt, anchors=anchors)
-    release_chapters = ep_dir / "release_package" / "chapters.txt"
+    delivery_chapters = ep_dir / "delivery" / "chapters.txt"
     st.sync_chapters_to_files(
         meta_path=meta_path,
         srt_path=ar_srt,
         manifest_path=manifest_out if manifest_out.is_file() else None,
-        chapters_txt_path=release_chapters if release_chapters.parent.is_dir() else None,
+        chapters_txt_path=delivery_chapters if delivery_chapters.parent.is_dir() else None,
         chapters=resolved_chapters,
         sources_config_path=src_cfg_path,
         chapter_anchors=anchors,
@@ -3888,7 +3888,7 @@ def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentP
         pkg_out = (
             getattr(args, "package_out", None)
             or (args.out if (args.out and not out_used_by_video) else None)
-            or str(ctx["ep_dist_dir"] / "release_package")
+            or str(ctx["ep_dist_dir"] / "delivery")
         )
         pkg_master_arg: str | list[str] | None = (
             verify_videos if len(verify_videos) > 1 else (verify_videos[0] if verify_videos else None)

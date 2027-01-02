@@ -8,6 +8,7 @@ path containment, and dynamic aspect-aware scaling for 16:9 landscape frames.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 import re
@@ -22,7 +23,7 @@ except ImportError:  # pragma: no cover - headless pytest collection guard
 
 from components.tokens import (
     REPO_ROOT,
-    _manim,
+    manim_mod,
     atomic_save_image,
     is_offline_mode,
     safe_open_image,
@@ -92,7 +93,7 @@ def get_frame_dimensions(width=None, height=None):
     if width is not None and height is not None:
         return float(width), float(height)
     try:
-        cfg = _manim().config
+        cfg = manim_mod().config
         fw = float(cfg.frame_width) if width is None else float(width)
         fh = float(cfg.frame_height) if height is None else float(height)
         return fw, fh
@@ -239,7 +240,7 @@ def scale_filter_radius(
     return max(float(min_radius), scaled)
 
 
-def _compensated_canvas_width(target_width: float, visible_px_w: int, canvas_px_w: int) -> float:
+def compensated_canvas_width(target_width: float, visible_px_w: int, canvas_px_w: int) -> float:
     """Compensate Manim width for transparent shadow/glow padding so visible subject matches target_width."""
     return float(target_width) * (float(canvas_px_w) / float(max(1, int(visible_px_w))))
 
@@ -295,7 +296,7 @@ def _source_fingerprint(source_path):
     return (st.st_size, digest)
 
 
-def _is_valid_cached_file(path: Path) -> bool:
+def is_valid_cached_file(path: Path) -> bool:
     """Return True when `path` is an existing, non-empty, structurally intact cached render file.
 
     Performs fast O(1) header/trailer magic-byte validation for PNG/JPEG/SVG without
@@ -352,26 +353,40 @@ def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale
     return img.filter(ImageFilter.GaussianBlur(float(radius)))
 
 
-CANONICAL_ASSET_PREFIXES = ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")
+@lru_cache(maxsize=1)
+def _default_canonical_asset_prefixes() -> tuple[str, ...]:
+    """Load canonical episode asset prefixes from episode.json without importing pipeline.episode."""
+    videos_dir = REPO_ROOT / "videos"
+    if not videos_dir.is_dir():
+        return ()
+    candidates: list[Path] = []
+    env_slug = os.environ.get("MANIM_EPISODE", "").strip()
+    if env_slug:
+        candidates.append(videos_dir / env_slug / "episode.json")
+    candidates.extend(sorted(videos_dir.glob("*/episode.json")))
+    for meta_path in candidates:
+        if not meta_path.is_file():
+            continue
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        raw = data.get("canonical_asset_prefixes")
+        if raw:
+            prefixes = tuple(str(x).strip() for x in raw if str(x).strip())
+            if prefixes:
+                return prefixes
+    return ()
 
 
-def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
-    """Resolve a canonical asset key strictly inside `real_dir` with zero `..` traversal.
-
-    Resolution order:
-    1. Reject absolute paths, null bytes, and any `..` segments via `resolve_contained_asset_path`.
-    2. If `name` starts with a known root prefix (`ch02_04/`, `ch05_07/`, `ch08_10/`,
-       `ch11_14/`, `extra-sources/`), resolve relative to `real_dir`.
-    3. If `chapter_subdir` is provided, check `real_dir / chapter_subdir / name`; if missing
-       but `real_dir / name` exists, resolve to `real_dir / name` (root-level canonical asset).
-    4. Return `(resolved_path, canonical_rel_posix)` strictly contained in `real_dir`.
-    """
+def resolve_canonical_asset_path(real_dir, chapter_subdir, name, *, canonical_prefixes=None):
+    """Resolve a canonical asset key strictly inside `real_dir` with zero `..` traversal."""
     real_root = Path(real_dir).resolve()
     raw = str(name).strip().replace("\\", "/")
-    # Validate syntax & containment on raw token first (blocks '..', '/', drive letters, null bytes)
     _ = resolve_contained_asset_path(real_root, raw)
+    prefixes = tuple(canonical_prefixes) if canonical_prefixes is not None else _default_canonical_asset_prefixes()
 
-    if any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES) or not chapter_subdir:
+    if any(raw.startswith(pref) for pref in prefixes) or not chapter_subdir:
         dest = resolve_contained_asset_path(real_root, raw)
     else:
         sub_dest = resolve_contained_asset_path(real_root, f"{chapter_subdir}/{raw}")
@@ -380,29 +395,23 @@ def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
     return dest, dest.relative_to(real_root).as_posix()
 
 
-def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None = None):
-    """Open a real photographic asset under `assets_dir` as RGB, strictly contained via `is_relative_to()`.
-
-    Fail-fast photographic contract: never silently falls back to a flat indigo plate.
-    When a local photo is missing, invokes any resolver registered via `register_asset_resolver`
-    only when remote fetches are allowed by both `allow_remote` and offline environment guards;
-    if the file is still unavailable or only procedural metadata is returned, raises a
-    descriptive `FileNotFoundError` naming the missing asset key and path.
-    """
-    eff_remote = _remote_photo_fetch_enabled(allow_remote)
+def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None = None, canonical_prefixes=None):
+    """Open a real photographic asset under `assets_dir` as RGB, strictly contained via `is_relative_to()`."""
+    eff_remote = remote_photo_fetch_enabled(allow_remote)
     base = Path(assets_dir).resolve()
     raw = str(name).strip().replace("\\", "/")
+    prefixes = tuple(canonical_prefixes) if canonical_prefixes is not None else _default_canonical_asset_prefixes()
     if subdir_prefix and base.name == subdir_prefix and (
-        any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
+        any(raw.startswith(pref) for pref in prefixes)
         or (not (base / raw).exists() and (base.parent / raw).exists())
     ):
         real_root = base.parent
-        path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
+        path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw, canonical_prefixes=prefixes)
         if path.exists():
             with safe_open_image(path) as im:
                 return im.convert("RGB")
         meta = _ensure_asset_via_resolver(rel, fetch_remote=eff_remote) if eff_remote else None
-        path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
+        path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw, canonical_prefixes=prefixes)
         if _is_procedural_meta(meta):
             if path.exists():
                 try:
@@ -698,7 +707,7 @@ def _apply_post_scrim_luma_floor(img, floor: float = BG_PLATE_POST_SCRIM_LUMA_FL
     return lifted
 
 
-def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
+def remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     """Return whether PlateBuilder should attempt remote real-photo resolution when a local asset is missing.
 
     Strictly enforces offline environment guards: `MANIM_OFFLINE=1/true/yes/on` or
@@ -910,11 +919,11 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     `width`/`height` are omitted.
     """
     cache_path = Path(cache_path)
-    if not _is_valid_cached_file(cache_path) and img is not None:
+    if not is_valid_cached_file(cache_path) and img is not None:
         built = img() if callable(img) else img
         if built is not None:
             atomic_save_image(built, cache_path, quality=quality)
-    m = _manim()
+    m = manim_mod()
     target_w, target_h = get_frame_dimensions(width=width, height=height)
     mob = m.ImageMobject(str(cache_path))
     if cover:
@@ -930,7 +939,7 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     return mob
 
 
-def _shadow_blur_pad(blur: float) -> int:
+def shadow_blur_pad(blur: float) -> int:
     """Return transparent blur margin (pixels per side) so Gaussian tails feather to 0 alpha."""
     r = float(blur or 0.0)
     if r <= 0.0:
@@ -954,7 +963,7 @@ def shadow_layer(w, h, radius, blur, alpha=255):
     become opaque black.
     """
     eff_alpha = max(0, min(255, int(alpha)))
-    pad = _shadow_blur_pad(blur)
+    pad = shadow_blur_pad(blur)
     cw, ch = int(w) + 2 * pad, int(h) + 2 * pad
     mask = Image.new("L", (cw, ch), 0)
     ImageDraw.Draw(mask).rounded_rectangle(
@@ -981,7 +990,7 @@ def render_glow_plate(
     dest_dir = (REPO_ROOT / "assets" / "real" / "graded") if cache_dir is None else Path(cache_dir)
     key = cache_key("glow", (PLATE_CACHE_VER, tuple(color), alpha, size, blur)) + ".png"
     out = dest_dir / key
-    if not _is_valid_cached_file(out):
+    if not is_valid_cached_file(out):
         img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
         atomic_save_image(img, out)
     return out
@@ -1120,7 +1129,7 @@ class ChapterPlateEngine:
     def _allow_remote_fetch(self) -> bool:
         if self.offline:
             return False
-        return _remote_photo_fetch_enabled(self.fetch_remote)
+        return remote_photo_fetch_enabled(self.fetch_remote)
 
     def resolve_source_path(self, name: str) -> Path:
         """Resolve and strictly contain a source photo path without decoding pixels.
@@ -1133,15 +1142,18 @@ class ChapterPlateEngine:
         base = self.assets_dir.resolve()
         raw = str(name).strip().replace("\\", "/")
         should_fetch = self._allow_remote_fetch()
+        prefixes = getattr(self, "canonical_prefixes", None)
+        if prefixes is None:
+            prefixes = _default_canonical_asset_prefixes()
         if self.subdir and base.name == self.subdir and (
-            any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
+            any(raw.startswith(pref) for pref in prefixes)
             or (not (base / raw).exists() and (base.parent / raw).exists())
         ):
-            path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw, canonical_prefixes=prefixes)
             if path.exists() or self.offline:
                 return path
             meta = _ensure_asset_via_resolver(rel, fetch_remote=should_fetch)
-            path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw, canonical_prefixes=prefixes)
             if _is_procedural_meta(meta) and path.exists():
                 try:
                     path.unlink()
@@ -1261,7 +1273,7 @@ class ChapterPlateEngine:
             size=(w, h),
         )
         out = self.cache_dir / key
-        if _is_valid_cached_file(out):
+        if is_valid_cached_file(out):
             return out
         img = self.grade(
             self.cover(self.open(name), w, h, focus, zoom),
@@ -1317,7 +1329,7 @@ class ChapterPlateEngine:
             size=(w, h),
         )
         out = self.cache_dir / key
-        if _is_valid_cached_file(out):
+        if is_valid_cached_file(out):
             return out
         if np is None:
             inv_w = 1.0 / float(max(w, 1))
@@ -1421,7 +1433,7 @@ class ChapterPlateEngine:
             size=(w, h),
         )
         out = self.cache_dir / key
-        if _is_valid_cached_file(out):
+        if is_valid_cached_file(out):
             return out
 
         def _side(rel, focus, zoom, sat, blur):
@@ -1549,7 +1561,7 @@ class ChapterPlateEngine:
             source_path=src_path,
             size=(w, h),
         )
-        if _is_valid_cached_file(self.cache_dir / key):
+        if is_valid_cached_file(self.cache_dir / key):
             return self.mob(None, key)
         img = self._prep_image(
             rel, darken=darken, tint=tint, focus=focus, zoom=zoom,
@@ -1587,7 +1599,7 @@ class ChapterPlateEngine:
             source_path=src_path,
             size=(w, h),
         )
-        if _is_valid_cached_file(self.cache_dir / key):
+        if is_valid_cached_file(self.cache_dir / key):
             return self.mob(None, key)
         src = self.open(name)
         if crop:
@@ -1634,7 +1646,7 @@ class ChapterPlateEngine:
         alpha: int = 120,
         z_index: int | None = None,
     ):
-        mob = _manim().ImageMobject(str(render_glow_plate(color=color, alpha=alpha)))
+        mob = manim_mod().ImageMobject(str(render_glow_plate(color=color, alpha=alpha)))
         mob.scale_to_fit_width(width)
         mob._is_ambient_glow = True
         if z_index is not None:
@@ -1645,7 +1657,7 @@ class ChapterPlateEngine:
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB",
     "DEFAULT_W", "DEFAULT_H", "UHD_4K_W", "UHD_4K_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
-    "FILTER_REF_W", "CANONICAL_ASSET_PREFIXES",
+    "FILTER_REF_W",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "render_glow_plate",
     "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution", "scale_filter_radius",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",

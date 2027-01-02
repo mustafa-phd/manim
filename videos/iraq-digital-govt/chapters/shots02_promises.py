@@ -1,6 +1,6 @@
 """Chapter 2 (S09–S17) — Visual & Kinetic Ground-Up RTL Rebuild.
 
-Every shot pairs concrete, naturally proportioned 2D/3D objects (IraqPass and Ur
+Every shot pairs concrete, naturally proportioned 2D/3D objects (عراق باس and Ur
 Portal smartphones, 1,048 segmented meter, dual-app collision visual, boxless
 uncircled merge-vs-silo topology, contactless POS terminal, CBI Digital Dinar
 flow, and 94% cash-dominance gauge/bars) with >= 3 sustained foreground motion
@@ -68,6 +68,7 @@ from components.shot_helpers import (
 from components.three_d import radial_gauge_3d
 from components.tokens import C, EASE, SIZE, ui_color
 from components.badges import CORAL, GOLD, TEAL
+from components.cards import PhoneSpec
 
 
 # ------------------------------------------------------------------ S09
@@ -106,7 +107,7 @@ def _editorial_context(
                 text_pad=0.32, use_ui_color=True, fit_via_scale=True, weight="NORMAL",
             )
         )
-    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
+    content = rtl_stack(*parts, buff=0.24)
     rail = _divider(
         color=col, width=0.085, height=max(2.0, float(content.height) + 0.14),
         orientation="v", style="bar", opacity=0.92,
@@ -126,19 +127,10 @@ def ch02_build_ur_portal_phone():
 
     ur_logo = load_product_logo("ur_portal.png", height=0.62)
     phone = smartphone_mockup(
-        width=2.36,
-        height=4.85,
         accent=ui_color(GOLD, C.BG),
-        status_color=ui_color(GOLD, C.BG),
         title_text="بوابة أور",
         sub_text=None,
-        emblem_mob=ur_logo,
-        show_scan_arc=False,
-        show_qr=False,
-        show_chip=False,
-        show_bars=False,
-        show_app_grid=True,
-        app_icons=(
+        spec=PhoneSpec(width=2.36, height=4.85, status_color=ui_color(GOLD, C.BG), emblem_mob=ur_logo, show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False, show_app_grid=True, app_icons=(
             ("passport-fill", C.TEAL_LIGHT),
             ("person-vcard-fill", C.GOLD_LIGHT),
             ("file-earmark-check-fill", C.SKY_LIGHT),
@@ -148,8 +140,7 @@ def ch02_build_ur_portal_phone():
             ("lightning-charge-fill", C.GOLD_LIGHT),
             ("car-front-fill", C.SKY_LIGHT),
             ("shield-fill-check", C.TEAL_LIGHT),
-        ),
-        title_size=40,
+        ), title_size=40),
     )
     phone.shell_group = phone
     phone.apps_group = phone.app_tiles
@@ -247,7 +238,7 @@ def ch02_build_s12_total_1048():
 
 
 def _ch02_merge_entity(label: str, accent_col: str, *, is_ur: bool):
-    """Build a boxless Ur Portal or IraqPass entity badge (emblem + title + accent rule)."""
+    """Build a boxless Ur Portal or عراق باس entity badge (emblem + title + accent rule)."""
     from chapters._helpers import ar as _ar_core
     from components.tokens import text_color
 
@@ -431,7 +422,7 @@ def ch02_build_pos_terminal_visual():
 
 
 class S09IraqPass(ShotScene):
-    """Goal 1: Tall animated IraqPass smartphone mockup on RIGHT (revealed within
+    """Goal 1: Tall animated عراق باس smartphone mockup on RIGHT (revealed within
     first 2.5s) paired with boxless RTL editorial context and «بلا موعد» callout on LEFT."""
 
     def construct(self):
@@ -462,7 +453,7 @@ class S09IraqPass(ShotScene):
             "بلا موعد", CORAL, icon_name="calendar-x-fill", max_width=4.20,
             size=28, text_col=C.CORAL_TINT, underline=True, secondary=True,
         )
-        left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
+        left_col = rtl_stack(context, no_date_pill, buff=0.42)
         grid.split(phone, left_col, buff=0.68, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False, align_y_target=phone)
 
         def _s09_motion(scene):
@@ -616,7 +607,7 @@ class S12Total1048(ShotScene):
 
 
 class S13SameName(ShotScene):
-    """Name collision: twin tall smartphones (2026 IraqPass with uncircled Arabic `؟` vs
+    """Name collision: twin tall smartphones (2026 عراق باس with uncircled Arabic `؟` vs
     2021 MoH app with `iraqpass_2021.svg` logo) on RIGHT paired with editorial notes on LEFT."""
 
     def construct(self):
@@ -632,16 +623,16 @@ class S13SameName(ShotScene):
         # Preserve PR #506 2021 iraqpass_2021.svg logo on phone_2021 & uncircled Arabic ؟ on phone_2026
         health_emblem = load_product_logo("iraqpass_2021.svg", height=0.72)
         phone_2026 = smartphone_mockup(
-            width=2.22, height=4.70, accent=TEAL, status_color=TEAL,
-            title_text="عراق باس", title_size=42, badge_text="2026", emblem_text="؟",
-            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
-            badge_size=42,
+            accent=TEAL,
+            title_text="عراق باس",
+            badge_text="2026",
+            spec=PhoneSpec(width=2.22, height=4.70, status_color=TEAL, title_size=42, emblem_text="؟", show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False, badge_size=42),
         )
         phone_2021 = smartphone_mockup(
-            width=2.22, height=4.70, accent=GOLD, status_color=GOLD,
-            title_text="عراق باس", title_size=42, badge_text="2021", emblem_mob=health_emblem,
-            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
-            badge_size=42,
+            accent=GOLD,
+            title_text="عراق باس",
+            badge_text="2021",
+            spec=PhoneSpec(width=2.22, height=4.70, status_color=GOLD, title_size=42, emblem_mob=health_emblem, show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False, badge_size=42),
         )
         col_c = ui_color(CORAL, C.BG)
         hub = load_icon("exclamation-triangle-fill", height=0.60, color=col_c, bg=C.BG)
@@ -652,7 +643,7 @@ class S13SameName(ShotScene):
 
         notes_2026 = _editorial_context("عراق باس 2026", [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)], accent=TEAL, width=4.95, heading_size=44, body_size=28)
         notes_2021 = _editorial_context("الصحة 2021", [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)], accent=GOLD, width=4.95, heading_size=44, body_size=28)
-        left_notes = rtl_stack(notes_2026, notes_2021, buff=0.38, aligned_edge=RIGHT)
+        left_notes = rtl_stack(notes_2026, notes_2021, buff=0.38)
         grid.split(phones_visual, left_notes, buff=0.40, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False, align_y_target=phones_visual)
 
         def _s13_motion(scene):
@@ -777,7 +768,7 @@ class S16DigitalDinar(ShotScene):
 
         speaker_name = scaled_ar_label("مظهر محمد صالح", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
         speaker_role = scaled_ar_label(MUDHER_SALIH_TITLE_AR, max_width=info_w, color=C.GOLD_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
-        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12)
 
         cbi_bar = _divider(color=gold_c, width=2.25, stroke_width=2.4, opacity=0.94)
         cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.35, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
@@ -798,7 +789,7 @@ class S16DigitalDinar(ShotScene):
         takeaway_lbl = scaled_ar_label("السياسة النقدية حصرية للبنك المركزي", max_width=info_w - 0.30, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         takeaway = rtl_row(takeaway_dot, takeaway_lbl, buff=0.16)
 
-        secondary_block = rtl_stack(speaker_block, flow_visual, takeaway, buff=0.32, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, flow_visual, takeaway, buff=0.32)
         title_block, secondary_block = layout_portrait_shot(
             grid, portrait, title_mob, secondary_block,
             accent=GOLD, portrait_gap=0.45, header_gap=0.22,
@@ -864,7 +855,7 @@ class S17Cash94(ShotScene):
             "تداول يومي أم اكتناز؟", GOLD, icon_name=None, max_width=6.95,
             size=26, text_col=C.GOLD_LIGHT, underline=True, secondary=True,
         )
-        left_col = rtl_stack(bars, cash_icons, caveat, buff=0.30, aligned_edge=RIGHT)
+        left_col = rtl_stack(bars, cash_icons, caveat, buff=0.30)
         grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False, align_y_target=gauge.ring)
 
         def _s17_motion(scene):
