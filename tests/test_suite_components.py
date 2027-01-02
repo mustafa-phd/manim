@@ -648,15 +648,16 @@ def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
     # Readout sits cleanly below hub & arc (zero collision)
     assert hero.readout.get_top()[1] < hero.hub_outer.get_bottom()[1] - 0.05
     assert compact.readout.get_top()[1] < compact.hub_outer.get_bottom()[1] - 0.05
-    # Moving needle & active arc sweep cleanly from 0 to target
+    # Moving needle & active arc sweep cleanly counter-clockwise RTL from right (0%) toward left (100%)
     anim = animate_speedometer_gauge(hero, target_value=75, start_value=0, run_time=1.0)
     anim.interpolate_mobject(0.0)
     angle_0 = hero.needle_angle_rad
     assert abs(hero.current_fraction - 0.0) < 1e-4
+    assert abs(angle_0 - math.radians(90.0 - hero.arc_span_deg / 2.0)) < 1e-4
     anim.interpolate_mobject(1.0)
     angle_1 = hero.needle_angle_rad
     assert abs(hero.current_fraction - 0.75) < 1e-4
-    assert angle_1 < angle_0  # Clockwise sweep from left (0%) toward right (100%)
+    assert angle_1 > angle_0  # Counter-clockwise RTL sweep from right (0%) toward left (100%)
 
 
 @pytest.mark.requires_manim
@@ -2090,8 +2091,8 @@ def test_auto_centering_horizontal_and_vertical_helpers():
         Rectangle(width=1.5, height=2.0), ar_title("تسمية أعلى الشكل", size=36, max_width=5.6), position="above"
     )
     phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
-    g_rtl = gauge_rtl(42, "مؤشر الجاهزية الرقمية الوطني", radius=1.05, color=C.TEAL)
-    sg = speedometer_gauge(55, "مؤشر النضج الرقمي الحكومي", radius=1.05, color=C.GOLD)
+    g_rtl = gauge_rtl(42, "مؤشر الجاهزية", radius=1.05, color=C.TEAL)
+    sg = speedometer_gauge(55, "مؤشر النضج", radius=1.05, color=C.GOLD)
     rg3d = radial_gauge_3d(0.60, center_label="60%", subtitle="مؤشر تفصيلي أسفل الدائرة", color=C.TEAL)
     assert all(
         _x_eq(a, b)
@@ -5557,6 +5558,236 @@ def test_components_zero_raw_subprocess_and_svg_deepcopy_clone(repo_ast_cache):
     sat_root = ET.fromstring(sat_svg)
     assert sat_root.attrib.get("viewBox") == "0 0 200 200"
     assert "translate(100.0, 100.0)" in sat_svg
+
+
+def test_percent_sign_after_normalization_and_numeric_markup_bidi():
+    """Verify sign-after-percent normalization and UAX #9 BiDi isolation in ar_numeric_markup."""
+    assert arabic._normalize_percent_tokens("%-5") == "-5%"
+    assert arabic._normalize_percent_tokens("%+5") == "+5%"
+    assert arabic._normalize_percent_tokens("٪-12.5") == "-12.5%"
+    assert arabic._normalize_percent_tokens("10% - 25%") == "10% - 25%"
+    assert arabic._normalize_percent_tokens("%2.75 - %2") == "2.75% - 2%"
+
+    iso_range = arabic._prepare_numeric_markup_text("10% - 25%")
+    assert iso_range.startswith(arabic.LRI) and iso_range.endswith(arabic.PDI)
+    assert "10%" in iso_range and "25%" in iso_range and "\u00a0-\u00a0" in iso_range
+    assert arabic._prepare_numeric_markup_text("%-5") == f"{arabic.LRI}-5%{arabic.PDI}"
+    assert arabic._prepare_numeric_markup_text("%+5") == f"{arabic.LRI}+5%{arabic.PDI}"
+    assert arabic._prepare_numeric_markup_text("15%+") == f"{arabic.LRI}+15%{arabic.PDI}"
+    assert arabic._prepare_numeric_markup_text("٢٥٪") == f"{arabic.LRI}25%{arabic.PDI}"
+
+
+def test_partition_glyphs_preserves_nbsp_and_write_rtl_ltr_runs():
+    """Verify _partition_glyphs_into_words keeps NBSP isolates intact and WriteRTL reveals LTR runs L->R."""
+
+    class _GlyphStub:
+        def __init__(self, label: str, x: float, y: float = 0.0):
+            self.label = label
+            self._x = x
+            self._y = y
+            self.height = 0.4
+            self._fill_op = 1.0
+            self._stroke_op = 0.0
+
+        def get_center(self):
+            return (self._x, self._y, 0.0)
+
+        def get_left(self):
+            return (self._x - 0.1, self._y, 0.0)
+
+        def get_right(self):
+            return (self._x + 0.1, self._y, 0.0)
+
+        def get_fill_opacity(self):
+            return self._fill_op
+
+        def get_stroke_opacity(self):
+            return self._stroke_op
+
+        def set_fill(self, opacity=1.0):
+            self._fill_op = opacity
+            return self
+
+        def set_stroke(self, opacity=0.0):
+            self._stroke_op = opacity
+            return self
+
+    class _TextStub:
+        def __init__(self, glyphs, source_text, multiline=False):
+            self.submobjects = list(glyphs)
+            self.source_text = source_text
+            self._is_ar_multiline = multiline
+
+    class _BaseAnim:
+        def __init__(self, mobject, **kw):
+            self.mobject = mobject
+            self.introducer = kw.get("introducer", False)
+
+        def begin(self):
+            pass
+
+        def finish(self):
+            pass
+
+    # 1. NBSP preservation in _partition_glyphs_into_words
+    # "خدمات" (5) + "Google\u00a0Cloud" (11 visible chars) + "الرقمية" (7) = 23 glyphs
+    src_nbsp = f"خدمات {arabic.LRI}Google\u00a0Cloud{arabic.PDI} الرقمية"
+    ordered_glyphs = [_GlyphStub(f"g{i}", x=float(23 - i)) for i in range(23)]
+    groups = arabic._partition_glyphs_into_words(ordered_glyphs, 3, source_text=src_nbsp)
+    assert len(groups) == 3
+    assert [len(g) for g in groups] == [5, 11, 7]
+
+    # 2. WriteRTL embedded LTR reveal order on mixed Arabic + Latin + percent line
+    WriteRTL = arabic._build_write_rtl_class(_BaseAnim)
+    # Visual left-to-right order for: "منصة \u2066WooCommerce\u2069 بنسبة \u206694%\u2069"
+    # Leftmost: "94%" (L->R), then "بنسبة" (visual L->R: ة ب س ن ب),
+    # then "WooCommerce" (L->R), rightmost: "منصة" (visual L->R: ة ص ن م)
+    vis_chars = list("94%") + list("ةبسنب") + list("WooCommerce") + list("ةصنم")
+    vis_glyphs = [_GlyphStub(ch, x=float(i)) for i, ch in enumerate(vis_chars)]
+    mixed_mob = _TextStub(vis_glyphs, f"منصة {arabic.LRI}WooCommerce{arabic.PDI} بنسبة {arabic.LRI}94%{arabic.PDI}")
+    anim = WriteRTL(mixed_mob)
+    revealed = "".join(g.label for g in anim._ordered)
+    assert revealed == "منصةWooCommerceبنسبة94%"
+
+    # Pure LTR numeric range reveals left-to-right
+    ltr_chars = list("10%-25%")
+    ltr_mob = _TextStub(
+        [_GlyphStub(ch, x=float(i)) for i, ch in enumerate(ltr_chars)],
+        f"{arabic.LRI}10%\u00a0-\u00a025%{arabic.PDI}",
+    )
+    assert "".join(g.label for g in WriteRTL(ltr_mob)._ordered) == "10%-25%"
+
+    # Date range with RLI outer + LRI inner reveals start L->R, arrow, end L->R
+    dr_text = arabic.ar_date_range("26/12", "29/12")
+    dr_vis = list("29/12") + ["←"] + list("26/12")
+    dr_mob = _TextStub([_GlyphStub(ch, x=float(i)) for i, ch in enumerate(dr_vis)], dr_text)
+    assert "".join(g.label for g in WriteRTL(dr_mob)._ordered) == "26/12←29/12"
+
+    # Multi-line _is_ar_multiline preserves per-line BiDi reveal order top-to-bottom
+    line1_mob = _TextStub([_GlyphStub(ch, x=float(i), y=1.0) for i, ch in enumerate(list("ةصنم"))], "منصة")
+    line2_mob = _TextStub(
+        [_GlyphStub(ch, x=float(i), y=0.0) for i, ch in enumerate(list("94%") + list("ةبسنب"))],
+        f"بنسبة {arabic.LRI}94%{arabic.PDI}",
+    )
+    multi_mob = _TextStub([line1_mob, line2_mob], "منصة\nبنسبة 94%", multiline=True)
+    assert "".join(g.label for g in WriteRTL(multi_mob)._ordered) == "منصةبنسبة94%"
+
+
+def test_rtl_speedometer_single_line_guards_and_brand_lockup_contracts(monkeypatch, repo_ast_cache):
+    """Verify RTL speedometer sweep, strict single-line guards, and brand_lockup paired_icon_height delegation."""
+    from components import icons as icons_mod
+
+    # 1. brand_lockup delegates to paired_icon_height (1.33x single-line height even for multiline labels)
+    class _LogoStub:
+        def __init__(self):
+            self.scaled_to = None
+
+        def scale_to_fit_height(self, h):
+            self.scaled_to = float(h)
+            return self
+
+    class _MultilineLabelStub:
+        height = 1.20
+        _line_height = 0.42
+        _is_ar_multiline = True
+
+    class _SingleLineLabelStub:
+        height = 0.45
+
+    fake_manim = SimpleNamespace(
+        ORIGIN=(0.0, 0.0, 0.0), RIGHT=(1.0, 0.0, 0.0), SVGMobject=tuple, VGroup=list, Group=list
+    )
+    monkeypatch.setattr(icons_mod, "_manim", lambda: fake_manim)
+    monkeypatch.setattr(icons_mod, "rtl_row", lambda *items, **kw: (items, kw))
+
+    logo_multi = _LogoStub()
+    icons_mod.brand_lockup(logo_multi, _MultilineLabelStub(), rtl=True)
+    expected_multi = icons_mod.paired_icon_height(
+        _MultilineLabelStub(), scale=icons_mod.PAIRED_ICON_SCALE, min_height=0.42
+    )
+    assert logo_multi.scaled_to == pytest.approx(expected_multi)
+    assert logo_multi.scaled_to < 0.65  # Uses 0.42 * 1.33 (~0.56), NOT raw 1.20 * 1.33 (~1.60)
+
+    logo_single = _LogoStub()
+    icons_mod.brand_lockup(logo_single, _SingleLineLabelStub(), rtl=True)
+    expected_single = icons_mod.paired_icon_height(
+        _SingleLineLabelStub(), scale=icons_mod.PAIRED_ICON_SCALE, min_height=0.42
+    )
+    assert logo_single.scaled_to == pytest.approx(expected_single)
+
+    # 2. Behavioral AST checks on charts.py and cards.py via repo_ast_cache
+    charts_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "charts.py")
+    charts_funcs = {n.name: n for n in ast.walk(charts_tree) if isinstance(n, ast.FunctionDef)}
+
+    def _kw_const(call: ast.Call, name: str):
+        for kw in call.keywords:
+            if kw.arg == name and isinstance(kw.value, ast.Constant):
+                return kw.value.value
+        return None
+
+    # No ar_numeric_markup(..., enforce_min_size=False) or strict_single_line=False in charts.py
+    for node in ast.walk(charts_tree):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id == "ar_numeric_markup":
+                assert _kw_const(node, "enforce_min_size") is not False
+            assert _kw_const(node, "strict_single_line") is not False
+
+    # _build_timeline_label, gauge_rtl, and _speedometer_build_readout_and_label enforce single-line
+    for fn_name in ("_build_timeline_label", "gauge_rtl", "_speedometer_build_readout_and_label"):
+        calls = [n for n in ast.walk(charts_funcs[fn_name]) if isinstance(n, ast.Call)]
+        assert any(_kw_const(c, "strict_single_line") is True and _kw_const(c, "max_lines") == 1 for c in calls)
+
+    # RTLGrid.header_zone enforces max_lines=1 and strict_single_line=True on subtitles
+    cards_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "cards.py")
+    hdr_fn = next(n for n in ast.walk(cards_tree) if isinstance(n, ast.FunctionDef) and n.name == "header_zone")
+    ar_para_calls = [
+        n
+        for n in ast.walk(hdr_fn)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "ar_paragraph"
+    ]
+    assert len(ar_para_calls) >= 2
+    assert all(_kw_const(c, "max_lines") == 1 and _kw_const(c, "strict_single_line") is True for c in ar_para_calls)
+
+
+@pytest.mark.requires_manim
+def test_manim_bidi_decimal_units_and_strict_single_line_guards():
+    """Manim integration: ar_numeric_markup BiDi, _IsolatedKufiDecimal unit side, and strict single-line guards."""
+    from components.arabic import LRI, PDI, LayoutOverflowError, ar_decimal_number, ar_numeric_markup, ar_paragraph
+    from components.cards import RTLGrid
+    from components.charts import gauge_rtl, speedometer_gauge, timeline_nodes_rtl
+    from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo, paired_icon_height
+
+    num_mob = ar_numeric_markup("10% - 25%")
+    assert num_mob.source_text.startswith(LRI) and num_mob.source_text.endswith(PDI)
+
+    dec_ar = ar_decimal_number(12, num_decimal_places=0, unit="مليون", size=48)
+    assert dec_ar.unit_sign is not None
+    digits_ar_x = sum(float(dec_ar[i].get_center()[0]) for i in range(len(dec_ar) - 1)) / max(1, len(dec_ar) - 1)
+    assert float(dec_ar.unit_sign.get_center()[0]) < digits_ar_x
+
+    dec_pct = ar_decimal_number(12, num_decimal_places=0, unit="%", size=48)
+    assert dec_pct.unit_sign is not None
+    digits_pct_x = sum(float(dec_pct[i].get_center()[0]) for i in range(len(dec_pct) - 1)) / max(1, len(dec_pct) - 1)
+    assert float(dec_pct.unit_sign.get_center()[0]) > digits_pct_x
+
+    long_text = "هذا نص عربي طويل جداً يتجاوز بكثير العرض المسموح به لسطر واحد في المكون"
+    with pytest.raises(LayoutOverflowError):
+        RTLGrid().header_zone("عنوان", subtitle=long_text)
+    with pytest.raises(LayoutOverflowError):
+        gauge_rtl(50, long_text, radius=1.0)
+    with pytest.raises(LayoutOverflowError):
+        speedometer_gauge(50, long_text, radius=1.0)
+    with pytest.raises(LayoutOverflowError):
+        timeline_nodes_rtl([("2026", long_text, C.GOLD)], orientation="horizontal", max_item_width=2.0)
+
+    multi_lbl = ar_paragraph("التحول الرقمي في العراق وبناء المنظومة الحكومية", max_width=4.0, size=34, max_lines=2)
+    logo = load_product_logo("qi.svg")
+    brand_lockup(logo, multi_lbl, rtl=True, scale_ratio=PAIRED_ICON_SCALE)
+    assert float(logo.height) == pytest.approx(
+        paired_icon_height(multi_lbl, scale=PAIRED_ICON_SCALE, min_height=0.42),
+        rel=0.05,
+    )
+
 
 
 

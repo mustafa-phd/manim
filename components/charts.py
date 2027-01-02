@@ -152,8 +152,8 @@ def _build_timeline_label(
         text_parts.append(
             fit_arabic_text(
                 str(lbl_txt), max_width=max_width, size=label_size,
-                color=label_fg, bg=bg, max_lines=2, aligned_edge=RIGHT,
-                weight=label_weight,
+                color=label_fg, bg=bg, max_lines=1, aligned_edge=RIGHT,
+                strict_single_line=True, weight=label_weight,
             )
         )
     if not text_parts:
@@ -678,7 +678,7 @@ def gauge_rtl(
         lbl_mob = _render_chart_label(
             str(label), max_width=eff_lbl_max_w, size=lbl_pt, color=eff_lbl_color,
             weight="Regular" if label_weight is None else label_weight,
-            bg=bg, max_lines=2, strict_single_line=False,
+            bg=bg, max_lines=1, strict_single_line=True,
         )
         lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
         lbl_mob.set_x(float(ring_grp.get_center()[0]))
@@ -712,7 +712,7 @@ def _speedometer_build_ticks(
     tick_gap = max(0.03, outer_r * 0.025)
     for step in range(total_steps + 1):
         frac_t = step / float(total_steps)
-        theta_t = start_rad - frac_t * span_rad
+        theta_t = start_rad + frac_t * span_rad
         is_major = step % (n_sub + 1) == 0
         r0 = outer_r + tick_gap
         r1 = r0 + (maj_len if is_major else min_len)
@@ -761,7 +761,7 @@ def _speedometer_build_readout_and_label(
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     else:
-        readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=eff_val_weight)
+        readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, weight=eff_val_weight)
     readout._resolved_weight = eff_val_weight
     _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
 
@@ -785,7 +785,7 @@ def _speedometer_build_readout_and_label(
             bg=bg,
             max_lines=1,
             aligned_edge=RIGHT,
-            strict_single_line=False,
+            strict_single_line=True,
             weight=eff_label_weight,
         )
         if lbl_pos == "right":
@@ -813,13 +813,13 @@ def _speedometer_active_arc(frac: float, center: np.ndarray, scale_f: float, inn
         return VMobject()
     return AnnularSector(
         inner_radius=inner_r * scale_f, outer_radius=outer_r * scale_f,
-        angle=-clamped * span_rad, start_angle=start_rad,
+        angle=clamped * span_rad, start_angle=start_rad,
         fill_color=color, fill_opacity=0.98, stroke_width=0,
     ).shift(center)
 
 
 def _speedometer_needle(frac: float, center: np.ndarray, scale_f: float, start_rad: float, span_rad: float, needle_len: float, tail_len: float, half_w: float, color: str) -> Polygon:
-    theta = start_rad - max(0.0, min(1.0, float(frac))) * span_rad
+    theta = start_rad + max(0.0, min(1.0, float(frac))) * span_rad
     u_dir = np.array([math.cos(theta), math.sin(theta), 0.0])
     u_perp = np.array([-math.sin(theta), math.cos(theta), 0.0])
     return Polygon(
@@ -863,7 +863,7 @@ def speedometer_gauge(
     needle_len, tail_len, needle_half_w = inner_r * 0.92, hub_r * 0.85, max(0.024, outer_r * 0.024)
 
     span_deg = max(180.0, min(220.0, float(arc_span_deg)))
-    start_rad, span_rad = math.radians(90.0 + span_deg / 2.0), math.radians(span_deg)
+    start_rad, span_rad = math.radians(90.0 - span_deg / 2.0), math.radians(span_deg)
     max_v = max(float(max_value), 1e-6)
     target_frac = max(0.0, min(1.0, float(value) / max_v))
     init_frac = 0.0 if start_at_zero else target_frac
@@ -874,7 +874,7 @@ def speedometer_gauge(
     val_fg, lbl_fg = _text_color(safe_arc_color, bg, large=True), _text_color(C.CREAM, bg)
 
     track_arc = AnnularSector(
-        inner_radius=inner_r, outer_radius=outer_r, angle=-span_rad, start_angle=start_rad,
+        inner_radius=inner_r, outer_radius=outer_r, angle=span_rad, start_angle=start_rad,
         fill_color=channel_color, fill_opacity=0.96, stroke_color=rim_color, stroke_width=1.6, stroke_opacity=0.95,
     )
     ticks_grp = _speedometer_build_ticks(outer_r, start_rad, span_rad, show_ticks=show_ticks, major_ticks=major_ticks, minor_per_segment=minor_per_segment)
@@ -902,7 +902,7 @@ def speedometer_gauge(
         tracker.set_value(clamped)
         active_arc.become(_speedometer_active_arc(clamped, ctr, sc, inner_r, outer_r, start_rad, span_rad, safe_arc_color))
         needle.become(_speedometer_needle(clamped, ctr, sc, start_rad, span_rad, needle_len, tail_len, needle_half_w, safe_needle))
-        gauge.current_fraction, gauge.needle_angle_rad = clamped, start_rad - clamped * span_rad
+        gauge.current_fraction, gauge.needle_angle_rad = clamped, start_rad + clamped * span_rad
         return gauge
 
     gauge.track, gauge.arc, gauge.ticks = track_arc, active_arc, ticks_grp
@@ -914,7 +914,7 @@ def speedometer_gauge(
     gauge.arc_span_deg, gauge.start_angle_rad = span_deg, start_rad
     gauge.zero_angle_rad, gauge.span_rad, gauge.max_value = start_rad, span_rad, max_v
     gauge.target_value, gauge.target_fraction, gauge.current_fraction = float(value), target_frac, init_frac
-    gauge.needle_angle_rad, gauge.size_preset = start_rad - init_frac * span_rad, preset
+    gauge.needle_angle_rad, gauge.size_preset = start_rad + init_frac * span_rad, preset
     gauge.set_fraction, gauge.set_value = _set_fraction, (lambda val: _set_fraction(float(val) / max_v))
     return gauge
 

@@ -713,7 +713,7 @@ def brand_lockup(
 ):
     """Align an uncircled product/brand logo at `~1.33x` label height on the exact horizontal centerline."""
     m = _manim()
-    target_h = max(float(min_height), float(label.height) * float(scale_ratio))
+    target_h = paired_icon_height(label, scale=scale_ratio, min_height=min_height)
     logo.scale_to_fit_height(target_h)
     if rtl:
         return rtl_row(logo, label, buff=buff, aligned_edge=m.ORIGIN)
