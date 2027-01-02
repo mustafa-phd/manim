@@ -430,7 +430,7 @@ class S95MinisterSolved(ShotScene):
         status_hdr = ar_line("ميزان الصلاحيات", 4.40, size=SIZE.card_title, color=C.GOLD_PALE)
         score_kpi = bignum("1 / 3", size=48, color=C.GOLD_LIGHT, bg=C.BG)
         hdr_row = rtl_row(status_hdr, score_kpi, buff=0.36, aligned_edge=ORIGIN)
-        hdr_rule = _divider(color=GOLD, width=6.60, orientation="h", stroke_width=1.6, opacity=0.85)
+        hdr_rule = _divider(color=C.GOLD_LIGHT, width=6.60, orientation="h", stroke_width=1.6, opacity=0.98)
 
         b1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.60, size=SIZE.body, color=C.TEAL_LIGHT)
         b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.60, size=SIZE.body, color=C.CREAM)
@@ -445,9 +445,9 @@ class S95MinisterSolved(ShotScene):
         status_link = Line(
             [float(ind1.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
             [float(ind3.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
-            color=TEAL,
+            color=C.TEAL_LIGHT,
             stroke_width=2.8,
-            stroke_opacity=0.82,
+            stroke_opacity=0.98,
         )
         status_rig = Group(status_plinth, status_link, pillars_row)
 

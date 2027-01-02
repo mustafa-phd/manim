@@ -5999,6 +5999,26 @@ def test_dual_contrast_tokens_linter_pulse_and_rtl_builders(framelinter_helpers,
     assert p0.height == pytest.approx(p1.height, rel=1e-4)
 
 
+def test_plinth_3d_accepts_bg_and_towers_3d_rtl_runs():
+    """plinth_3d() must accept keyword-only bg= so towers_3d_rtl(..., bg=C.BG) never raises TypeError."""
+    from components.charts import towers_3d_rtl
+    from components.three_d import plinth_3d
+    from components.tokens import C
+
+    p_default = plinth_3d(width=2.4, height=0.22, color=C.GOLD)
+    p_with_bg = plinth_3d(width=2.4, height=0.22, color=C.GOLD, bg=C.BG)
+    assert len(p_default.submobjects) >= 3
+    assert len(p_with_bg.submobjects) >= 3
+
+    grp = towers_3d_rtl(
+        [(80, "80%", C.GOLD), (40, "40%", C.TEAL)],
+        max_value=100,
+        bg=C.BG,
+    )
+    assert len(grp.submobjects) >= 2
+
+
+
 
 
 

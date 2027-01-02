@@ -191,7 +191,7 @@ def _ch01_decree_folio_and_seal():
 
     folio_shadow = RoundedRectangle(
         width=2.16, height=1.12, corner_radius=0.07,
-        fill_color=C.BG_VOID, fill_opacity=0.65, stroke_width=0,
+        fill_color=C.BG_VOID, fill_opacity=0.65, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
     ).shift(RIGHT * 0.08 + DOWN * 0.08)
     page_edge_2 = RoundedRectangle(
         width=2.10, height=1.06, corner_radius=0.06,
@@ -276,7 +276,7 @@ def ch01_decree_vs_law_diagram():
     book_spine = DashedLine(
         book_outline.get_top() + RIGHT * 0.66 + DOWN * 0.08,
         book_outline.get_bottom() + RIGHT * 0.66 + UP * 0.08,
-        color=CORAL, stroke_width=2.0, stroke_opacity=0.68, dash_length=0.10,
+        color=CORAL, stroke_width=2.0, stroke_opacity=0.95, dash_length=0.10,
     )
     law_slot = VGroup(book_outline, book_spine)
     warning_x = VGroup(
@@ -590,7 +590,7 @@ def _ch01_s08_visual_iraq_pass_id():
     teal_c, teal_hi, gold_c = _ui_color(TEAL, C.BG), C.TEAL_LIGHT, _ui_color(GOLD, C.BG)
     card_depth = RoundedRectangle(
         width=2.16, height=1.36, corner_radius=0.11,
-        fill_color=C.NAVY_DEEP, fill_opacity=0.88, stroke_width=0,
+        fill_color=C.NAVY_DEEP, fill_opacity=0.88, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
     ).shift(RIGHT * 0.06 + DOWN * 0.06)
     card = RoundedRectangle(
         width=2.16, height=1.36, corner_radius=0.11,
@@ -614,10 +614,10 @@ def _ch01_s08_visual_iraq_pass_id():
         width=0.36, height=0.26, corner_radius=0.04,
         fill_color=gold_c, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.0,
     )
-    chip_h = divider(color=C.SURFACE_DEEP, width=0.32, stroke_width=1.0, opacity=0.85)
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.32, stroke_width=1.0, opacity=0.92, bg=gold_c)
     chip_v_pair = VGroup(
-        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.85),
-        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.85),
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.92, bg=gold_c),
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.92, bg=gold_c),
     ).arrange(RIGHT, buff=0.11)
     chip_h.match_x(chip_body).match_y(chip_body)
     chip_v_pair.match_x(chip_body).match_y(chip_body)
@@ -646,12 +646,12 @@ def _ch01_s08_visual_iraq_pass_id():
 
 
 def _ch01_s08_visual_non_oil_chart():
-    from manim import DOWN, RIGHT, UP, Dot, Rectangle, RoundedRectangle, VGroup, VMobject
+    from manim import Circle, DOWN, RIGHT, UP, Dot, Rectangle, RoundedRectangle, VGroup, VMobject
     from components.layout import divider
     from components.tokens import ui_color as _ui_color
     from components.badges import CORAL
 
-    coral_c, coral_hi, gold_c = _ui_color(CORAL, C.BG), C.CORAL_SOFT, _ui_color(GOLD, C.BG)
+    coral_c, coral_hi = _ui_color(CORAL, C.BG), C.CORAL_SOFT
     chart_w, chart_h = 2.14, 1.34
     guide = Rectangle(width=chart_w, height=chart_h, fill_opacity=0.0, stroke_opacity=0.0)
     baseline = divider(color=C.BORDER, width=chart_w, stroke_width=2.2, opacity=0.88).align_to(guide, DOWN).match_x(guide)
@@ -670,7 +670,7 @@ def _ch01_s08_visual_non_oil_chart():
             width=0.26, height=bh, corner_radius=0.03,
             fill_color=fill_col, fill_opacity=0.92, stroke_color=coral_hi, stroke_width=1.6, stroke_opacity=rim_op,
         )
-        cap = Rectangle(width=0.26, height=0.045, fill_color=coral_hi if bh >= 0.80 else coral_c, fill_opacity=rim_op, stroke_width=0)
+        cap = Rectangle(width=0.26, height=0.045, fill_color=C.BG_DEEP if fill_col != C.SURFACE_DEEP else C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
         cap.align_to(bar, UP).match_x(bar)
         bars.add(VGroup(bar, cap))
     bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN).next_to(baseline, UP, buff=0.02).match_x(baseline)
@@ -678,7 +678,7 @@ def _ch01_s08_visual_non_oil_chart():
     bar_tops = [b.get_top() + UP * 0.14 for b in bars]
     trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=3.0, stroke_opacity=0.98).set_points_smoothly(bar_tops)
     peak_dot = VGroup(
-        Dot(point=bar_tops[-1], radius=0.11, color=gold_c, fill_opacity=0.30),
+        Circle(radius=0.11, stroke_color=C.GOLD_LIGHT, stroke_width=1.6, stroke_opacity=0.92, fill_opacity=0.0).move_to(bar_tops[-1]),
         Dot(point=bar_tops[-1], radius=0.055, color=C.GOLD_LIGHT, fill_opacity=1.0),
     )
     vis = VGroup(guide, grid_lines, baseline, bars, trend_curve, peak_dot)
@@ -702,8 +702,8 @@ def _ch01_s08_visual_contactless_card():
         width=0.33, height=0.23, corner_radius=0.035,
         fill_color=gold_c, fill_opacity=0.95, stroke_color=gold_hi, stroke_width=1.0,
     )
-    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.85).match_x(chip_body).match_y(chip_body)
-    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.85).match_x(chip_body).match_y(chip_body)
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.92, bg=gold_c).match_x(chip_body).match_y(chip_body)
+    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.92, bg=gold_c).match_x(chip_body).match_y(chip_body)
     chip = VGroup(chip_body, chip_h, chip_v).next_to(sheen, DOWN, buff=0.13).align_to(sheen, LEFT)
 
     num_groups = VGroup(
@@ -748,8 +748,8 @@ def _ch01_s08_visual_sovereign_cloud():
         )
         leds = VGroup(
             Dot(radius=0.030, color=sky_hi if idx != 2 else teal_c, fill_opacity=0.98),
-            Dot(radius=0.030, color=sky_c, fill_opacity=0.82),
-            Dot(radius=0.028, color=C.GOLD_LIGHT if idx == 0 else sky_c, fill_opacity=0.72),
+            Dot(radius=0.030, color=sky_c, fill_opacity=0.94),
+            Dot(radius=0.028, color=C.GOLD_LIGHT if idx == 0 else sky_c, fill_opacity=0.92),
         ).arrange(RIGHT, buff=0.075).next_to(blade.get_left(), RIGHT, buff=0.14).match_y(blade)
         led_groups.add(leds)
         slots = VGroup(

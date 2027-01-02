@@ -163,7 +163,7 @@ def bank_card_mockup(
     corner_r = eff_h * 0.085
     drop_shadow = RoundedRectangle(
         corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
-        fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
+        fill_color=C.SHADOW, fill_opacity=0.45, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
     ).shift(RIGHT * 0.08 + DOWN * 0.09)
     body = RoundedRectangle(
         corner_radius=corner_r, width=eff_w, height=eff_h,
@@ -310,7 +310,7 @@ def browser_screen_mockup(
     corner_r = min(0.18, eff_h * 0.045)
     drop_shadow = RoundedRectangle(
         corner_radius=corner_r + 0.02, width=eff_w + 0.08, height=eff_h + 0.08,
-        fill_color=C.SHADOW, fill_opacity=0.46, stroke_width=0,
+        fill_color=C.SHADOW, fill_opacity=0.46, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
     ).shift(RIGHT * 0.09 + DOWN * 0.10)
     frame = RoundedRectangle(
         corner_radius=corner_r, width=eff_w, height=eff_h,
@@ -1304,9 +1304,13 @@ class S83NoDisputeMechanism(ShotScene):
             corner_radius=0.06, width=1.92, height=1.08,
             fill_color=C.PANEL_DARK, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0,
         ).match_x(r_lid).match_y(r_lid)
-        r_topbar = RoundedRectangle(
-            corner_radius=0.03, width=1.74, height=0.14,
-            fill_color=GOLD, fill_opacity=0.86, stroke_width=0,
+        from components.tokens import tag_ui_contrast
+        r_topbar = tag_ui_contrast(
+            RoundedRectangle(
+                corner_radius=0.03, width=1.74, height=0.14,
+                fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=GOLD, stroke_width=1.2,
+            ),
+            check_stroke=True, check_fill=False,
         )
         r_dots = VGroup(*[
             Dot(radius=0.032, color=col)
@@ -1339,8 +1343,8 @@ class S83NoDisputeMechanism(ShotScene):
         pier_l = block_3d(1.05, 0.20, 0.26, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
         gap_q = ar("؟", size=72, color=C.CORAL_TINT, weight="BOLD")
         bridge_deck = rtl_row(pier_r, gap_q, pier_l, buff=0.24)
-        rail_r = Line(pier_r.get_right(), pier_r.get_left(), color=GOLD, stroke_width=3.2, stroke_opacity=0.75).next_to(pier_r, UP, buff=0.16)
-        rail_l = Line(pier_l.get_left(), pier_l.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.75).next_to(pier_l, UP, buff=0.16)
+        rail_r = Line(pier_r.get_right(), pier_r.get_left(), color=GOLD, stroke_width=3.2, stroke_opacity=0.95).next_to(pier_r, UP, buff=0.16)
+        rail_l = Line(pier_l.get_left(), pier_l.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.95).next_to(pier_l, UP, buff=0.16)
         bridge = VGroup(bridge_deck, rail_r, rail_l)
 
         l_plinth = pedestal_3d(2.50, 0.24, 0.36, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
@@ -1490,7 +1494,7 @@ class S85WhoIsResponsible(ShotScene):
             start_angle=math.pi / 4.0,
             angle=math.pi / 3.2,
             fill_color=GOLD,
-            fill_opacity=0.28,
+            fill_opacity=0.85,
             stroke_width=0,
         )
         sweep_arm = Line(

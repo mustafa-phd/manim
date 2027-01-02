@@ -758,6 +758,7 @@ def _speedometer_build_readout_and_label(
     label_weight,
     label_position: str,
     label_buff: float,
+    label_max_width: float | None = None,
     bg: str,
     dial_ref: Group,
 ):
@@ -786,7 +787,11 @@ def _speedometer_build_readout_and_label(
     lbl_text = "" if label is None else str(label).strip()
     if lbl_text:
         lbl_pos = str(label_position or "below").strip().lower()
-        lbl_max_w = max(2.4, outer_r * 2.20) if lbl_pos != "right" else max(2.2, outer_r * 2.10)
+        lbl_max_w = (
+            float(label_max_width)
+            if label_max_width is not None
+            else (max(2.4, outer_r * 2.20) if lbl_pos != "right" else max(2.2, outer_r * 2.10))
+        )
         eff_label_weight = "Regular" if label_weight is None else label_weight
         lbl_mob = fit_arabic_text(
             lbl_text,
@@ -859,6 +864,7 @@ def speedometer_gauge(
     label_weight="Regular",
     label_position="below",
     label_buff=0.28,
+    label_max_width=None,
     show_ticks=True,
     major_ticks=5,
     minor_per_segment=1,
@@ -901,7 +907,7 @@ def speedometer_gauge(
         float(value), label, value_text=value_text, is_percent=is_percent,
         outer_r=outer_r, hub_r=hub_r, span_deg=span_deg, val_pt=val_pt, lbl_pt=lbl_pt,
         val_fg=val_fg, lbl_fg=lbl_fg, value_weight=value_weight, label_weight=label_weight,
-        label_position=label_position, label_buff=label_buff, bg=bg, dial_ref=Group(track_arc, ticks_grp, hub_grp),
+        label_position=label_position, label_buff=label_buff, label_max_width=label_max_width, bg=bg, dial_ref=Group(track_arc, ticks_grp, hub_grp),
     )
 
     gauge = Group(*[p for p in (track_arc, active_arc, ticks_grp, needle, hub_grp, readout, lbl_mob, lbl_pad) if p is not None])

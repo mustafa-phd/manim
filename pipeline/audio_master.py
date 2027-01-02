@@ -1687,7 +1687,7 @@ def ffmpeg_filter_script_cmd(
         if idx + 1 < len(cmd_list) and len(cmd_list[idx + 1]) > max_inline_chars:
             with tempfile.TemporaryDirectory(prefix="ffmpeg_fc_") as tmp_dir:
                 tmp_script = Path(tmp_dir) / "filter_complex.txt"
-                tmp_script.write_text(cmd_list[idx + 1], encoding="utf-8")
+                atomic_write_bytes(tmp_script, cmd_list[idx + 1].encode("utf-8"))
                 cmd_list[idx] = "-filter_complex_script"
                 cmd_list[idx + 1] = str(tmp_script)
                 yield cmd_list

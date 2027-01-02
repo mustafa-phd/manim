@@ -163,8 +163,8 @@ def ch04_build_s21b_currency_pipeline(
         b3 = RoundedRectangle(corner_radius=0.06, width=1.48, height=0.78, fill_color=C.CRIMSON_DARK, fill_opacity=0.88, stroke_color=C.CORAL_TINT, stroke_width=1.6, stroke_opacity=0.90).shift(RIGHT * 0.10 + DOWN * 0.08)
         b2 = RoundedRectangle(corner_radius=0.06, width=1.48, height=0.78, fill_color=C.CRIMSON_SURFACE, fill_opacity=0.92, stroke_color=C.CORAL_TINT, stroke_width=1.8, stroke_opacity=0.94).shift(RIGHT * 0.05 + DOWN * 0.04)
         b1 = RoundedRectangle(corner_radius=0.06, width=1.48, height=0.78, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.CORAL_TINT, stroke_width=2.2)
-        band = Rectangle(width=0.22, height=0.76, fill_color=coral_c, fill_opacity=0.78, stroke_width=0)
-        med = Circle(radius=0.16, stroke_width=0, fill_color=C.CRIMSON_SURFACE, fill_opacity=0.95)
+        band = Rectangle(width=0.22, height=0.76, fill_color=coral_c, fill_opacity=0.92, stroke_width=0)
+        med = Circle(radius=0.16, stroke_width=0, fill_color=C.BG_DEEP, fill_opacity=0.98)
         grp = VGroup(b3, b2, b1, band, med, Dot(radius=0.055, color=C.CORAL_TINT))
         return grp
 
@@ -1101,9 +1101,9 @@ class S29TheMath(ShotScene):
             min_height=0.24,
             tower_width=0.68,
             tower_depth=0.38,
-            buff=0.42,
+            buff=0.34,
             plinth_color=gold_c,
-            plinth_width=3.48,
+            plinth_width=3.20,
             tilt_deg=(16, 0),
             label_size=38,
             bg=C.BG,
@@ -1116,7 +1116,7 @@ class S29TheMath(ShotScene):
                 (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", EPISODE_FACTS.impossible_tax_ceiling_millions, f"{EPISODE_FACTS.impossible_tax_ceiling_millions} مليون دولار", CORAL),
             ],
             max_value=float(EPISODE_FACTS.impossible_tax_ceiling_millions),
-            width=6.75, bar_height=0.12, depth=0.08, row_buff=0.34,
+            width=7.15, bar_height=0.12, depth=0.08, row_buff=0.34,
             label_size=26, value_size=38, value_weight="BOLD",
         )
         for _row in bars.rows:
@@ -1128,7 +1128,7 @@ class S29TheMath(ShotScene):
             max_width=10.4, size=26, text_col=C.CREAM, underline=False, secondary=True,
         )
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
-        top_split = rtl_row(ledger_3d, v_div, bars, buff=0.46, aligned_edge=ORIGIN)
+        top_split = rtl_row(ledger_3d, v_div, bars, buff=0.28, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, formula_strip, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 

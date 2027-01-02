@@ -115,7 +115,7 @@ def _unit_grid(cols: int, rows: int, color: str, cell: float = 0.22, gap: float 
     grid = VGroup(*[
         RoundedRectangle(
             corner_radius=0.03, width=cell, height=cell, fill_color=color,
-            fill_opacity=0.88 if (r + c) % 2 == 0 else 0.68, stroke_width=0,
+            fill_opacity=0.98 if (r + c) % 2 == 0 else 0.90, stroke_width=0,
         ).next_to([c * (cell + gap), -r * (cell + gap), 0], ORIGIN, buff=0)
         for r in range(rows) for c in range(cols)
     ])
@@ -380,7 +380,7 @@ class S49QuotaFear(ShotScene):
         def _gate_col(title: str, b1: str, b2: str, col: str, rail_w: float) -> VGroup:
             stk = rtl_stack(
                 ar_title(title, size=SIZE.h2, color=col, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True),
-                divider(color=col, width=3.45, opacity=0.85, stroke_width=1.6),
+                divider(color=col, width=3.45, opacity=0.98, stroke_width=1.6),
                 _ch07_bullet_line(b1, col, max_width=3.85, size=26),
                 _ch07_bullet_line(b2, col, max_width=3.85, size=26),
                 buff=0.30, aligned_edge=RIGHT,

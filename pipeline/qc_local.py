@@ -9959,6 +9959,9 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     }
 
 
+probe_wav_info = _probe_wav_stem_spec
+
+
 def check_captions_readability(deliver_dir, *, shot_cuts=None):
     """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT/parity checks."""
     cap_mod = _captions_mod

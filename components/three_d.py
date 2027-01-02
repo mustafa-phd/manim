@@ -523,12 +523,15 @@ def plinth_3d(
     depth: float = 0.22,
     fill_opacity: float = 0.94,
     tilt_deg=(18, 0),
+    bg: str | None = None,
 ):
     """Extruded faceted true-3D pedestal plinth with directional face shading and hairline rim."""
+    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg) if bg is not None else None
     plinth = _faceted_prism(
         [float(width), float(height), float(depth)],
         color,
         fill_opacity=float(fill_opacity),
+        edge_color=edge_col,
         edge_stroke_width=0.95,
         edge_stroke_opacity=0.82,
     )
@@ -937,7 +940,7 @@ def _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg):
         blade_rim.set_z(front_z)
         leds = VGroup(Dot(radius=0.055, color=col), Dot(radius=0.055, color=gold_c if idx == 0 else col), Dot(radius=0.055, color=_ui_color(C.TEAL, C.BG))).arrange(RIGHT, buff=0.14).align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
         leds.set_z(front_z + 0.004)
-        vent = RoundedRectangle(corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10, fill_color=col, fill_opacity=0.75, stroke_width=0).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
+        vent = RoundedRectangle(corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10, fill_color=col, fill_opacity=0.92, stroke_width=0).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
         vent.set_z(front_z + 0.004)
         blades.add(VGroup(blade_body, blade_rim, leds, vent))
     blades.arrange(DOWN, buff=0.15)
@@ -967,7 +970,7 @@ def server_rack(
 
     if mode == "mini":
         box = RoundedRectangle(corner_radius=0.08, width=width, height=height, fill_color=fill_color, fill_opacity=0.94, stroke_color=col, stroke_width=2.6)
-        slots = VGroup(*[Rectangle(width=width * 0.71, height=0.14, fill_color=col, fill_opacity=0.72, stroke_width=0) for _ in range(slot_count)]).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
+        slots = VGroup(*[Rectangle(width=width * 0.71, height=0.14, fill_color=col, fill_opacity=0.92, stroke_width=0) for _ in range(slot_count)]).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
         mini = VGroup(box, slots)
         mini.blades = slots
         return mini
@@ -980,7 +983,7 @@ def server_rack(
             RoundedRectangle(corner_radius=0.05, width=bw, height=blade_h, fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8),
             check_stroke=True, check_fill=False,
         )
-        ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.75, stroke_width=0)
+        ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.95, stroke_width=0)
         ear_r = ear_l.copy()
         bays = VGroup(*[RoundedRectangle(corner_radius=0.02, width=0.38, height=0.14, fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.9, stroke_opacity=0.85) for _ in range(4)]).arrange(RIGHT, buff=0.10)
         leds = VGroup(Dot(radius=0.052, color=col, fill_opacity=0.98), Dot(radius=0.052, color=gold_c, fill_opacity=0.95), Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65)).arrange(RIGHT, buff=0.10)
