@@ -30,7 +30,6 @@ from pathlib import Path
 import re
 import site
 import subprocess
-import xml.etree.ElementTree as ET
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -3061,17 +3060,13 @@ def _validate_end_screen_vtt_cues(vtt_path: Path, end_screen_start_s: float, lab
 def _validate_end_screen_ttml_cues(ttml_path: Path, end_screen_start_s: float, label: str, errors: list[str]) -> None:
     """Verify TTML 1.0 declares topRegion and assigns it to every cue overlapping the active end-screen window."""
     try:
-        raw_xml = ttml_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        errors.append(f"{label}: invalid TTML XML encoding/read error: {exc}")
-        return
-    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", raw_xml, re.IGNORECASE):
-        errors.append(f"{label}: security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
-        return
-    try:
-        root = ET.fromstring(raw_xml)
-    except ET.ParseError as exc:
+        root = _canonical_captions.parse_ttml_root_safe(ttml_path)
+    except _canonical_captions.ET.ParseError as exc:
         errors.append(f"{label}: invalid TTML XML: {exc}")
+        return
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        msg = str(exc)
+        errors.append(f"{label}: {msg}" if msg.startswith("security violation:") else f"{label}: invalid TTML XML encoding/read error: {exc}")
         return
     ns = "http://www.w3.org/ns/ttml"
     xml_id_attr = "{http://www.w3.org/XML/1998/namespace}id"

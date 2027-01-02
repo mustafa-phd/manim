@@ -1105,7 +1105,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
 
 def cmd_generate_markdown(args: argparse.Namespace) -> int:
-    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    catalog = read_json_file(args.catalog)
     rendered = render_markdown(catalog)
     out_md = pathlib.Path(args.output)
     atomic_write_text(out_md, rendered, encoding="utf-8")
@@ -1354,7 +1354,7 @@ def _st_validate_manifest_chapters(
     if not manifest_path.exists():
         errors.append(f"Localization manifest not found for chapter sync: {manifest_path}")
         return
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = read_json_file(manifest_path)
     m_chapters = manifest.get("chapters", [])
     if len(m_chapters) != len(chapters):
         errors.append(f"{manifest_path}: chapter count ({len(m_chapters)}) != {meta_path} ({len(chapters)})")
@@ -1648,7 +1648,7 @@ def _st_sync_manifest_chapters(
     srt_end_str: str | None,
 ) -> None:
     """Update chapters, chapters_en, chapters_en_text, localized_description, and captions_sync in manifest."""
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = read_json_file(manifest_path)
     existing_en = {c.get("index"): c.get("title_en") for c in manifest.get("chapters", []) if isinstance(c, dict)}
     synced_manifest_chapters: list[dict[str, Any]] = []
     synced_chapters_en: list[dict[str, Any]] = []
@@ -1814,7 +1814,7 @@ def cmd_sync_chapters(args: argparse.Namespace) -> int:
 def cmd_sync_metadata(args: argparse.Namespace) -> int:
     ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
     ep_dir, ep_canonical_chapters, _, ep_curated_specs = _load_episode_sync_bundle(ep_slug)
-    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    catalog = read_json_file(args.catalog)
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else (ep_dir / "metadata_seo.md")
     eff_curated = ep_curated_specs or METADATA_CURATED_SPECS
     eff_chapters = ep_canonical_chapters or CANONICAL_CHAPTERS
@@ -1880,7 +1880,7 @@ def _get_draft7_validator(schema_path: pathlib.Path) -> Any:
     key = (str(resolved), int(st.st_mtime_ns), int(st.st_size))
     validator = _JSONSCHEMA_VALIDATOR_CACHE.get(key)
     if validator is None:
-        schema = json.loads(resolved.read_text(encoding="utf-8"))
+        schema = read_json_file(resolved)
         jsonschema.Draft7Validator.check_schema(schema)
         validator = jsonschema.Draft7Validator(schema)
         if len(_JSONSCHEMA_VALIDATOR_CACHE) >= 32:
@@ -1898,7 +1898,7 @@ def _load_schema_cached(schema_path: pathlib.Path) -> dict[str, Any]:
     key = (str(resolved), int(st.st_mtime_ns), int(st.st_size))
     schema = _SCHEMA_JSON_CACHE.get(key)
     if schema is None:
-        schema = json.loads(resolved.read_text(encoding="utf-8"))
+        schema = read_json_file(resolved)
         if len(_SCHEMA_JSON_CACHE) >= 32:
             _SCHEMA_JSON_CACHE.clear()
         _SCHEMA_JSON_CACHE[key] = schema

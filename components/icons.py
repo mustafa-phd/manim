@@ -14,8 +14,8 @@ Features:
 """
 from __future__ import annotations
 
+import copy
 import hashlib
-import json
 import math
 import os
 import re
@@ -43,10 +43,11 @@ from pipeline.common import (
     CHROMIUM_SVG_ISOLATION_ARGS,
     _SVG_NS,
     _atomic_write_text,
-    atomic_write_text,
+    atomic_write_json,
     _svg_local_name as _local_name,
     _svg_preclean_text as _preclean_svg_text,
     _svg_sanitize_element_tree as _sanitize_svg_element,
+    read_json_file,
     run_subprocess,
     safe_open_image,
     sanitize_svg_markup as sanitize_svg_markup,
@@ -1037,14 +1038,14 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
             new_root.attrib["width"] = str(size)
             new_root.attrib["height"] = str(size)
         for el in defs_elems:
-            cloned_def = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            cloned_def = copy.deepcopy(el)
             if strip_satellite_knockout and _local_tag(cloned_def) == "defs":
                 for sub in list(cloned_def):
                     if _local_tag(sub) == "mask" and sub.attrib.get("id") == "satelliteKnockoutMask":
                         cloned_def.remove(sub)
             new_root.append(cloned_def)
         for el in children:
-            cloned_child = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            cloned_child = copy.deepcopy(el)
             if strip_satellite_knockout:
                 for node in cloned_child.iter():
                     if node.attrib.get("id") == "orbitFront":
@@ -1054,7 +1055,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
             new_root.append(cloned_child)
         return ET.tostring(new_root, encoding="unicode")
 
-    sat_copy = ET.fromstring(ET.tostring(sat_elem, encoding="unicode"))
+    sat_copy = copy.deepcopy(sat_elem)
     half_sat = _LOGO_SAT_VIEWBOX / 2.0
     sat_copy.attrib["transform"] = f"translate({half_sat:.1f}, {half_sat:.1f})"
 
@@ -1074,7 +1075,7 @@ def _load_cached_logo_layers(paths: dict[str, Path], layers_meta: Path) -> dict 
     if not (all(p.is_file() and p.stat().st_size > 0 for p in (*paths.values(), layers_meta))):
         return None
     try:
-        meta = json.loads(layers_meta.read_text(encoding="utf-8"))
+        meta = read_json_file(layers_meta)
         crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
         if (
             isinstance(meta, dict)
@@ -1117,59 +1118,51 @@ def _rasterize_logo_layers() -> dict | None:
         return cached
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp_files: list[Path] = []
     try:
-        def _tmp(prefix: str, suffix: str) -> Path:
-            with tempfile.NamedTemporaryFile(dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False) as f:
-                p = Path(f.name)
-            tmp_files.append(p)
-            return p
-
-        full_raw = _tmp("._logo_full_raw.", ".png")
-        if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        specs = (
-            ("back_arc", back_svg, _LOGO_RENDER_SIZE, True),
-            ("emblem_core", emblem_svg, _LOGO_RENDER_SIZE, True),
-            ("front_arc", front_svg, _LOGO_RENDER_SIZE, True),
-            ("satellite", sat_svg, _LOGO_SAT_RENDER_SIZE, False),
-        )
-        raw_pngs: list[tuple[str, Path, bool]] = []
-        for key, svg_txt, rsize, do_crop in specs:
-            svg_p, raw_p = _tmp(f"._logo_{key}.", ".svg"), _tmp(f"._logo_{key}_raw.", ".png")
-            svg_p.write_text(svg_txt, encoding="utf-8")
-            if not _rasterize_svg_to_png(svg_p, raw_p, size=rsize):
+        with tempfile.TemporaryDirectory(prefix="logo_layers_", dir=LOGO_CACHE_DIR) as tmp_dir_str:
+            tmp_dir = Path(tmp_dir_str)
+            full_raw = tmp_dir / "logo_full_raw.png"
+            if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
                 return None
-            raw_pngs.append((key, raw_p, do_crop))
+            specs = (
+                ("back_arc", back_svg, _LOGO_RENDER_SIZE, True),
+                ("emblem_core", emblem_svg, _LOGO_RENDER_SIZE, True),
+                ("front_arc", front_svg, _LOGO_RENDER_SIZE, True),
+                ("satellite", sat_svg, _LOGO_SAT_RENDER_SIZE, False),
+            )
+            raw_pngs: list[tuple[str, Path, bool]] = []
+            for key, svg_txt, rsize, do_crop in specs:
+                svg_p, raw_p = tmp_dir / f"logo_{key}.svg", tmp_dir / f"logo_{key}_raw.png"
+                svg_p.write_text(svg_txt, encoding="utf-8")
+                if not _rasterize_svg_to_png(svg_p, raw_p, size=rsize):
+                    return None
+                raw_pngs.append((key, raw_p, do_crop))
 
-        with safe_open_image(full_raw) as im_full:
-            full_rgba = im_full.convert("RGBA")
-            bbox = full_rgba.getbbox()
-            if not bbox:
-                return None
-            pad = 12
-            crop = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(full_rgba.width, bbox[2] + pad), min(full_rgba.height, bbox[3] + pad))
-            render_w = full_rgba.width
+            with safe_open_image(full_raw) as im_full:
+                full_rgba = im_full.convert("RGBA")
+                bbox = full_rgba.getbbox()
+                if not bbox:
+                    return None
+                pad = 12
+                crop = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(full_rgba.width, bbox[2] + pad), min(full_rgba.height, bbox[3] + pad))
+                render_w = full_rgba.width
 
-        for key, raw_p, do_crop in raw_pngs:
-            with safe_open_image(raw_p) as im:
-                rgba = im.convert("RGBA")
-                atomic_save_image(rgba.crop(crop) if do_crop else rgba, paths[key])
+            for key, raw_p, do_crop in raw_pngs:
+                with safe_open_image(raw_p) as im:
+                    rgba = im.convert("RGBA")
+                    atomic_save_image(rgba.crop(crop) if do_crop else rgba, paths[key])
 
-        meta = {
-            "crop_box": list(crop),
-            "render_size": render_w,
-            "sat_render_size": _LOGO_SAT_RENDER_SIZE,
-            "svg_viewbox": _LOGO_SVG_VIEWBOX,
-            "sat_viewbox": _LOGO_SAT_VIEWBOX,
-        }
-        atomic_write_text(layers_meta, json.dumps(meta))
-        return {**paths, **meta}
+            meta = {
+                "crop_box": list(crop),
+                "render_size": render_w,
+                "sat_render_size": _LOGO_SAT_RENDER_SIZE,
+                "svg_viewbox": _LOGO_SVG_VIEWBOX,
+                "sat_viewbox": _LOGO_SAT_VIEWBOX,
+            }
+            atomic_write_json(layers_meta, meta, indent=None)
+            return {**paths, **meta}
     except Exception:
         return None
-    finally:
-        for p in tmp_files:
-            p.unlink(missing_ok=True)
 
 
 def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_size: float, svg_viewbox: float):

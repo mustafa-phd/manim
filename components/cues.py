@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from components.tokens import REPO_ROOT
+from pipeline.common import read_json_file
 
 # Environment variable set by pipeline/build_video.py for deterministic audio-alignment handoff
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
@@ -613,7 +614,7 @@ def load_chapter_timing_metadata(
         if not path.is_file():
             continue
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw = read_json_file(path)
         except (OSError, json.JSONDecodeError):
             continue
         if isinstance(raw, dict):
@@ -683,7 +684,7 @@ def _load_cue_times(
         if not exp.exists() or not exp.is_file():
             raise FileNotFoundError(f"Explicit alignment manifest not found: {exp}")
         try:
-            raw = json.loads(exp.read_text(encoding="utf-8"))
+            raw = read_json_file(exp)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Malformed JSON in alignment manifest {exp}: {exc}") from exc
         parsed = _parse_asr_payload(raw, chapter_id=chapter_id, word_cues=word_cues)
@@ -721,7 +722,7 @@ def _load_cue_times(
         seen.add(resolved)
         if asr_path.exists() and asr_path.is_file():
             try:
-                raw = json.loads(asr_path.read_text(encoding="utf-8"))
+                raw = read_json_file(asr_path)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Malformed JSON in ASR cue file {asr_path}: {exc}") from exc
             parsed = _parse_asr_payload(raw, chapter_id=chapter_id, word_cues=word_cues)

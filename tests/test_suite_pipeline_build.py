@@ -8840,5 +8840,55 @@ def test_webvtt_escaping_unescaping_payload_validation_and_strict_ttml_clocks(tm
     assert readability["ok"] is True and readability["violations"] == []
 
 
+def test_ffmpeg_filter_script_cmd_tempdir_cleanup():
+    """ffmpeg_filter_script_cmd isolates filter scripts in a TemporaryDirectory and cleans up on exit or error."""
+    filt = ";".join(f"[{i}:a]volume=0.8[a{i}]" for i in range(12))
+    big_cmd = ["ffmpeg", "-y", "-filter_complex", filt, "out.wav"]
+    script_path: Path | None = None
+    with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=64) as exec_cmd:
+        assert "-filter_complex_script" in exec_cmd and "-filter_complex" not in exec_cmd
+        script_path = Path(exec_cmd[exec_cmd.index("-filter_complex_script") + 1])
+        assert script_path.is_file() and script_path.parent.name.startswith("ffmpeg_fc_")
+        assert script_path.read_text(encoding="utf-8") == filt
+    assert script_path is not None and not script_path.exists() and not script_path.parent.exists()
+
+    err_script: Path | None = None
+    with pytest.raises(RuntimeError, match="boom"):
+        with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=64) as exec_cmd:
+            err_script = Path(exec_cmd[exec_cmd.index("-filter_complex_script") + 1])
+            assert err_script.is_file() and err_script.parent.name.startswith("ffmpeg_fc_")
+            raise RuntimeError("boom")
+    assert err_script is not None and not err_script.exists() and not err_script.parent.exists()
+
+
+def test_end_screen_ttml_cues_uses_canonical_security_and_region_checks(tmp_path: Path):
+    """_validate_end_screen_ttml_cues delegates DTD/ENTITY blocking to captions.py and rejects bottom overlap."""
+    from pipeline import captions as cap_mod, localization_and_publish as lap
+
+    for idx, payload in enumerate((
+        '<!DOCTYPE tt SYSTEM "http://evil.example/dtd"><tt xmlns="http://www.w3.org/ns/ttml"/>',
+        '<!ENTITY xxe SYSTEM "file:///etc/passwd"><tt xmlns="http://www.w3.org/ns/ttml"/>',
+    )):
+        bad_file = tmp_path / f"xxe_{idx}.ttml"
+        bad_file.write_text(payload, encoding="utf-8")
+        errs: list[str] = []
+        lap._validate_end_screen_ttml_cues(bad_file, 10.0, f"xxe_{idx}", errs)
+        assert any("DOCTYPE/ENTITY" in e for e in errs), errs
+
+    cues = [{"start": 1.0, "end": 4.0, "lines": ["Intro"]}, {"start": 9.0, "end": 12.0, "lines": ["Outro"]}]
+    overlap_file = tmp_path / "overlap.ttml"
+    overlap_file.write_text(cap_mod.render_ttml_xml(cues, language="en", end_screen_start_s=None), encoding="utf-8")
+    overlap_errs: list[str] = []
+    lap._validate_end_screen_ttml_cues(overlap_file, 8.0, "overlap", overlap_errs)
+    assert any("region='topRegion'" in e for e in overlap_errs), overlap_errs
+
+    safe_file = tmp_path / "safe.ttml"
+    safe_file.write_text(cap_mod.render_ttml_xml(cues, language="en", end_screen_start_s=8.0), encoding="utf-8")
+    safe_errs: list[str] = []
+    lap._validate_end_screen_ttml_cues(safe_file, 8.0, "safe", safe_errs)
+    assert safe_errs == []
+
+
+
 
 

@@ -5524,3 +5524,39 @@ def test_fixed_grid_rtl_timeline_meters_fitted_rule_and_split_columns():
     assert abs(float(h_r.get_top()[1]) - float(h_l.get_top()[1])) < 1e-3
 
 
+def test_components_zero_raw_subprocess_and_svg_deepcopy_clone(repo_ast_cache):
+    """components/ has zero raw subprocess.run calls and _split_logo_svg_layers clones via copy.deepcopy."""
+    import xml.etree.ElementTree as ET
+    from components import icons as icons_mod
+
+    for py_path in sorted((REPO_ROOT / "components").glob("*.py")):
+        tree = repo_ast_cache.get_tree(py_path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                is_subp_run = (
+                    node.func.attr == "run"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"
+                )
+                assert not is_subp_run, f"Raw subprocess.run found in {py_path.name}:{node.lineno}"
+
+    sample_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+        '<defs><mask id="satelliteKnockoutMask"><rect width="10" height="10"/></mask></defs>'
+        '<g id="orbitBack"><path d="M0 0 L10 10"/></g>'
+        '<path id="star" d="M5 5 L15 15"/>'
+        '<g id="orbitFront" mask="url(#satelliteKnockoutMask)"><path d="M1 1 L9 9"/></g>'
+        '<g id="satelliteNode" transform="translate(20, 20)"><circle r="6"/></g>'
+        "</svg>"
+    )
+    layers = icons_mod._split_logo_svg_layers(sample_svg)
+    assert layers is not None
+    back_svg, emblem_svg, front_svg, sat_svg = layers
+    assert "satelliteKnockoutMask" in back_svg and "satelliteKnockoutMask" in emblem_svg
+    assert "satelliteKnockoutMask" not in front_svg
+    sat_root = ET.fromstring(sat_svg)
+    assert sat_root.attrib.get("viewBox") == "0 0 200 200"
+    assert "translate(100.0, 100.0)" in sat_svg
+
+
+

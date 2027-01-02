@@ -61,9 +61,11 @@ from pipeline.common import (
     PNG_CICP_SRGB_PAYLOAD,
     atomic_copy_file,
     atomic_write_bytes,
-    atomic_write_text,
+    atomic_write_json,
+    atomic_write_text as atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     inject_png_cicp_bytes,
+    read_json_file,
     read_png_cicp,
     run_subprocess,
     safe_ffmpeg_io_path,
@@ -558,7 +560,7 @@ def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[
         ))
     else:
         try:
-            parsed_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+            parsed_manifest = read_json_file(manifest_file)
             if not isinstance(parsed_manifest, list) or not parsed_manifest:
                 raise ValueError("manifest must be a non-empty JSON array")
             bad_entries = [i for i, e in enumerate(parsed_manifest) if not isinstance(e, dict) or not e.get("path")]
@@ -735,7 +737,7 @@ def _derive_chapter_spans_from_segments(
     if not seg_path.is_file() or not words:
         return None
     try:
-        seg_data = json.loads(seg_path.read_text(encoding="utf-8"))
+        seg_data = read_json_file(seg_path)
         segments = seg_data.get("segments") or []
     except (OSError, json.JSONDecodeError):
         return None
@@ -810,7 +812,7 @@ def _bv_slice_chapter_timelines_and_words(
         ]
         ch_entry = {**aligned, "words": ch_words}
         chapters_manifest[ch_id] = ch_entry
-        atomic_write_text(eff_out_dir / f"cues-{ch_id}-asr.json", json.dumps(ch_entry, ensure_ascii=False, indent=2))
+        atomic_write_json(eff_out_dir / f"cues-{ch_id}-asr.json", ch_entry)
     return chapters_manifest, chapter_durations
 
 
@@ -861,7 +863,7 @@ def build_chapter_alignment_manifest(
         "chapters": chapters_manifest,
         "chapter_timings": compute_chapter_crossfade_schedule(chapter_durations),
     }
-    manifest_path = atomic_write_text(eff_out_dir / "alignment-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+    manifest_path = atomic_write_json(eff_out_dir / "alignment-manifest.json", manifest)
     return manifest, manifest_path, ledger_path
 
 
@@ -1717,7 +1719,7 @@ def load_build_state(state_path: str | Path = DEFAULT_STATE_PATH) -> dict[str, A
     if not p.is_file():
         return {"chapters": {}}
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = read_json_file(p)
         if isinstance(data, dict) and isinstance(data.get("chapters"), dict):
             cleaned = {
                 str(k): v
@@ -1731,7 +1733,7 @@ def load_build_state(state_path: str | Path = DEFAULT_STATE_PATH) -> dict[str, A
 
 
 def save_build_state(state: dict[str, Any], state_path: str | Path = DEFAULT_STATE_PATH) -> Path:
-    return atomic_write_text(state_path, json.dumps(state, ensure_ascii=False, indent=2))
+    return atomic_write_json(state_path, state)
 
 
 def is_chapter_output_valid(output_path: str | Path | None) -> bool:
@@ -2079,7 +2081,7 @@ def build_master_sfx_timeline(
             dur = probed_durations[ch_num]
         elif tl_candidate.is_file():
             try:
-                tl_data = json.loads(tl_candidate.read_text(encoding="utf-8"))
+                tl_data = read_json_file(tl_candidate)
                 max_t = max((float(s.get("t", 0.0)) for s in tl_data.get("sounds", [])), default=0.0)
                 dur = max(10.0, max_t + 2.0)
             except (json.JSONDecodeError, OSError, ValueError):
@@ -2096,7 +2098,7 @@ def build_master_sfx_timeline(
         total_dur = 0.0
         if ledger_p.is_file():
             try:
-                total_dur = float(json.loads(ledger_p.read_text(encoding="utf-8")).get("audio_duration") or 0.0)
+                total_dur = float(read_json_file(ledger_p).get("audio_duration") or 0.0)
             except (json.JSONDecodeError, OSError, ValueError):
                 total_dur = 0.0
         per_ch = max(10.0, total_dur / len(ep_chapters)) if total_dur > 0 else 45.0
@@ -2423,7 +2425,7 @@ def save_error_state(
         "message": str(exc),
         "changed_files": [str(p) for p in (changed_files or ())],
     }
-    return atomic_write_text(state_path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return atomic_write_json(state_path, payload)
 
 
 def clear_error_state(state_path: str | Path = DEFAULT_ERROR_STATE_PATH) -> bool:
@@ -3055,7 +3057,7 @@ def _load_profile_mix_sounds(
         if not tl_path.is_file():
             raise FileNotFoundError(f"Explicit SFX timeline not found: {tl_path}")
         try:
-            payload = json.loads(tl_path.read_text(encoding="utf-8"))
+            payload = read_json_file(tl_path)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Malformed SFX timeline JSON ({tl_path}): {exc}") from exc
         if isinstance(payload, dict) and isinstance(payload.get("sounds"), list):

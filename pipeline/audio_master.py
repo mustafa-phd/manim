@@ -67,7 +67,7 @@ from pipeline.common import (
     WCAG_BG_HEADROOM_DB,
     parse_loudnorm_json_stderr,
     atomic_write_bytes,
-    atomic_write_text,
+    atomic_write_json,
     safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature,
@@ -75,6 +75,7 @@ from pipeline.common import (
     ffprobe_typed,
     probe_media,
     project_export_profile,
+    read_json_file,
     require_online,
     resolve_export_profile_name,
     run as _run_cmd,
@@ -883,7 +884,7 @@ def align_voiceover_cues(words_path, script_path=SCRIPT_PATH, audio_duration=Non
     rows = align_mod.align(sentences, words, dur)
     ledger = {"audio_duration": round(dur, 3), "starts": [r["start"] for r in rows], "sentences": rows}
     out_ledger = Path(out_ledger)
-    atomic_write_text(out_ledger, json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(out_ledger, ledger)
     return ledger, out_ledger
 
 
@@ -922,7 +923,7 @@ def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.ti
     sounds.sort(key=lambda s: s["t"])
     payload = {"sounds": sounds}
     out_path = Path(out_path)
-    atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(out_path, payload)
     return payload, out_path
 
 
@@ -969,7 +970,7 @@ def _load_chapter_sfx_entry(ch: Mapping) -> tuple[list[dict], list[object], list
     if tl_path is not None:
         p = Path(tl_path)
         if p.is_file():
-            data = json.loads(p.read_text(encoding="utf-8"))
+            data = read_json_file(p)
             if isinstance(data, Mapping):
                 raw_events.extend(data.get("sounds", []) or [])
                 if (
@@ -1199,7 +1200,7 @@ def merge_chapter_sfx_timelines(
         "late_cues": merged_late_cues,
         "clamped_warnings": clamped_warnings,
     })
-    atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(out_file, payload)
     return payload, out_file
 
 
@@ -1677,27 +1678,19 @@ def ffmpeg_filter_script_cmd(
     max_inline_chars: int = MAX_INLINE_FILTER_COMPLEX_CHARS,
 ) -> Iterator[list[str]]:
     """Replace an oversized inline `-filter_complex` argument with a temporary
-    `-filter_complex_script` file and guarantee cleanup in `finally`."""
+    `-filter_complex_script` file inside an isolated `TemporaryDirectory`."""
     cmd_list = list(cmd)
-    tmp_script: Path | None = None
-    try:
-        if "-filter_complex" in cmd_list:
-            idx = cmd_list.index("-filter_complex")
-            if idx + 1 < len(cmd_list) and len(cmd_list[idx + 1]) > max_inline_chars:
-                fd, tmp_name = tempfile.mkstemp(prefix="ffmpeg_fc_", suffix=".txt")
-                tmp_script = Path(tmp_name)
-                try:
-                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                        fh.write(cmd_list[idx + 1])
-                except Exception:
-                    tmp_script.unlink(missing_ok=True)
-                    raise
+    if "-filter_complex" in cmd_list:
+        idx = cmd_list.index("-filter_complex")
+        if idx + 1 < len(cmd_list) and len(cmd_list[idx + 1]) > max_inline_chars:
+            with tempfile.TemporaryDirectory(prefix="ffmpeg_fc_") as tmp_dir:
+                tmp_script = Path(tmp_dir) / "filter_complex.txt"
+                tmp_script.write_text(cmd_list[idx + 1], encoding="utf-8")
                 cmd_list[idx] = "-filter_complex_script"
                 cmd_list[idx + 1] = str(tmp_script)
-        yield cmd_list
-    finally:
-        if tmp_script is not None:
-            tmp_script.unlink(missing_ok=True)
+                yield cmd_list
+            return
+    yield cmd_list
 
 
 def resolve_sfx_playback_start_s(
@@ -2126,7 +2119,7 @@ def _resolve_dubbing_stem_cues(
     """Load, validate, and synthesize procedural SFX cues for dubbing stem rendering."""
     raw_cues: list[Mapping] = []
     if tl_path is not None:
-        raw_cues.extend(json.loads(tl_path.read_text(encoding="utf-8")).get("sounds") or [])
+        raw_cues.extend(read_json_file(tl_path).get("sounds") or [])
     if sounds is not None:
         raw_cues.extend(sounds)
 
@@ -2364,7 +2357,7 @@ def _am_verify_and_write_stems_manifest(
         sfx_cue_count=sfx_cue_count, has_music_bed=has_music_bed, stem_records=stem_records,
     )
     manifest_path = dest_dir / "stems_manifest.json"
-    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(manifest_path, manifest)
     return {"out_dir": dest_dir, "manifest_path": manifest_path, "manifest": manifest, "stems": dict(exported_pairs)}
 
 
@@ -2952,7 +2945,7 @@ def _load_timeline_sounds(timeline_path: str | Path | None) -> list[dict]:
     if not p.is_file():
         return []
     try:
-        payload = json.loads(p.read_text(encoding="utf-8"))
+        payload = read_json_file(p)
     except Exception:
         return []
     if isinstance(payload, dict) and isinstance(payload.get("sounds"), list):
@@ -4217,7 +4210,7 @@ def _load_gemini_tts_narration_entries(
 
     if script_segments_path is not None:
         seg_path = _validate_safe_path(script_segments_path, label="script_segments_path", base_dir=base_dir)
-        seg_payload = json.loads(seg_path.read_text(encoding="utf-8"))
+        seg_payload = read_json_file(seg_path)
         segments = seg_payload.get("segments") if isinstance(seg_payload, Mapping) else seg_payload
         lang_key = "en" if str(language or "ar").strip().lower().startswith("en") else "ar"
         for seg in segments or ():
@@ -5745,7 +5738,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if cmd == "merge-sfx":
         payload, out_file = merge_chapter_sfx_timelines(
-            json.loads(args.chapters_json.read_text(encoding="utf-8")), xfade_dur=args.xfade_dur,
+            read_json_file(args.chapters_json), xfade_dur=args.xfade_dur,
             sfx_dir=args.sfx_dir, out_path=args.out, add_chapter_transitions=args.add_transitions,
         )
         print(json.dumps({"out": str(out_file), "sounds": len(payload["sounds"])}, indent=2))
