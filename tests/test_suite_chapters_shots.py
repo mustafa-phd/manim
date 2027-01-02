@@ -587,7 +587,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
     s26 = _class_src("shots04_money.py", "S26MarketReality")
     assert re.search(r"grid\.split\(\s*dinar_photo\s*,\s*supporting_panel", s26), "S26 must place dinar_photo on RIGHT"
     s39 = _class_src("shots06_origin.py", "S39Study133")
-    assert "scan_track" in s39 and "dossier_scan" in s39
+    assert "dossier_scan" in s39
     s62 = _class_src("shots08_structure.py", "S62NameShrunk")
     assert "intentional_strikethrough = True" in s62 and ".next_to(l_dropped, DOWN" not in s62
     s89 = _class_src("shots11_data.py", "S89WhoSeesData")

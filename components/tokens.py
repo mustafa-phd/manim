@@ -402,7 +402,7 @@ C = SimpleNamespace(
     BODY_DARK="#220C48",
     SHADOW="#0B0120",
     INDIGO_SOFT="#5A4A8A",
-    BORDER="#B5A6D4",      # card/badge/panel borders, bar tracks & dividers (WCAG >= 4.5:1 & APCA |Lc| >= 50 on BG/SURFACE/INDIGO)
+    BORDER="#C4B6E2",      # card/badge/panel borders, bar tracks & dividers (WCAG >= 5.0:1 & APCA |Lc| >= 51 on BG/SURFACE/INDIGO & real plates)
     # Typography & light neutrals
     TEXT="#FFFFFF",
     TEXT_MUTED="#DDD6F5",

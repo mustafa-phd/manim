@@ -183,7 +183,7 @@ def _s62_browser_redaction(browser_h: float) -> VGroup:
     ).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
     l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0)
     l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=C.CORAL_TINT, fill_opacity=0.92, stroke_width=0)
-    l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=2.6)
+    l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=C.BG_DEEP, stroke_width=2.6)
     l_bar_x.intentional_strikethrough = True
     l_bars = VGroup(l_bar1, VGroup(l_bar2, l_bar_x)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
     l_bars.next_to(l_chrome, DOWN, buff=0.34).match_x(l_win)

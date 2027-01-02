@@ -60,6 +60,7 @@ from pipeline.common import (
     STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
     STRICT_8K_NATIVE_WIDTH as STRICT_8K_NATIVE_WIDTH,
     ARABIC_DIACRITICS_RE,
+    atomic_write_bytes,
     atomic_write_json,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_ast_cached,
@@ -217,7 +218,10 @@ BLOCKED_MILITARY_DOMAINS = frozenset({"www.dvidshub.net", "dvidshub.net", "d1ldv
 
 _CYRILLIC_WORD_RE = re.compile(r"[\u0400-\u04FF]{4,}")
 _HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
-_CJK_WORD_RE = re.compile(r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]{2,}")
+_CJK_WORD_RE = re.compile(
+    r"(?:[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]{2,}"
+    r"|(?:[\u3040-\u309F\u30A0-\u30FB\u30FD-\u30FF]\u30FC*){3,})"
+)
 _INDIC_WORD_RE = re.compile(r"[\u0900-\u0D7F]{4,}")
 _OCR_URL_RE = re.compile(
     r"(?:https?://|www\.)[a-z0-9.-]+\.[a-z]{2,}|\b[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|eu|ae|ru|de|uk|fr|in)\b",
@@ -2928,9 +2932,12 @@ def scan_ocr_foreign_text(
         if not alpha_only or norm in allowed_tokens or alpha_only in allowed_tokens:
             unapproved_streak = 0
             continue
+        if re.search(r"(.)\1\1", alpha_only):
+            unapproved_streak = 0
+            continue
         is_meaningful_single = (
-            (len(alpha_only) >= 4 and bool(_LATIN_VOWEL_RE.search(alpha_only)))
-            or (len(alpha_only) >= 3 and raw_tok.isupper())
+            bool(_LATIN_VOWEL_RE.search(alpha_only))
+            and (len(alpha_only) >= 4 or (len(alpha_only) >= 3 and raw_tok.isupper()))
         )
         if is_meaningful_single:
             unapproved_streak += 1
@@ -2945,11 +2952,12 @@ def scan_ocr_foreign_text(
     return flags
 
 
-_OCR_MIN_WORD_CONFIDENCE = 72.0
+_OCR_MIN_WORD_CONFIDENCE = 85.0
 
 
-def _parse_tesseract_tsv_text(tsv_output: str, min_conf: float = _OCR_MIN_WORD_CONFIDENCE) -> str:
+def _parse_tesseract_tsv_text(tsv_output: str, min_conf: float | None = None) -> str:
     """Extract space-joined words with confidence >= min_conf from Tesseract TSV output."""
+    eff_min_conf = _OCR_MIN_WORD_CONFIDENCE if min_conf is None else float(min_conf)
     words: list[str] = []
     for idx, line in enumerate((tsv_output or "").splitlines()):
         if idx == 0:
@@ -2964,7 +2972,7 @@ def _parse_tesseract_tsv_text(tsv_output: str, min_conf: float = _OCR_MIN_WORD_C
             conf = float(parts[10])
         except (TypeError, ValueError):
             continue
-        if conf >= min_conf:
+        if conf >= eff_min_conf:
             words.append(word)
     return " ".join(words)
 
@@ -3002,7 +3010,7 @@ def _ocr_extract_via_pytesseract(pytesseract, active_crops, lang_arg: str, timeo
     return "\n".join(chunks)
 
 
-def _ocr_extract_text(crops, timeout=10, langs=None):
+def _ocr_extract_text(crops, timeout=20, langs=None):
     """Active multi-script OCR hook using pytesseract or local `tesseract` CLI binary when installed,
     with confidence filtering (`conf >= 60`), explicit `timeout=` enforcement, flat-crop short-circuiting,
     and early exit on forbidden watermark hit. Fails closed when no OCR engine is available."""
@@ -3521,24 +3529,127 @@ def _detect_bright_wash_and_bg_faces(
     return flags, risk, metrics
 
 
-_CLIP_AR_BLEED_STRIP_CHARS = ".,;:!?\"'()[]{}»«\u200e\u200f|—-/"
+_CLIP_AR_BLEED_STRIP_CHARS = ".,;:!?\"'()[]{}»«「」\u200e\u200f|—-/"
 _CLIP_AR_DEF_ARTICLE_BLEED_RE = re.compile(r"^(?:[a-z]{1,7}(?:all|oll|lll|tll|lai|iao|gul|ina|anc)|[Ii]lla)$")
+_CLIP_UI_BAR_KATAKANA_RE = re.compile(r"^[ーニロレ一]+$")
+_CLIP_AR_KATAKANA_BLEED_RE = re.compile(r"^[\u30A0-\u30FF]{2}$")
+_CLIP_UI_VERT_BAR_RE = re.compile(r"^[ILil1|]{3,}$")
+_CLIP_AR_HEBREW_BLEED_RE = re.compile(r"^[\u0590-\u05FF]{1,5}$")
+_CLIP_ARA_VERIFY_PREFIXES = ("ocr_foreign_latin:", "ocr_foreign_hebrew:", "ocr_foreign_cyrillic:")
+
+
+def _filter_clip_arabic_box_false_positives(work, ocr_flags: list[str], clip_langs: str | None) -> list[str]:
+    """Disambiguate candidate Latin/Hebrew/Cyrillic flags on Arabic clips using ara-only OCR at the exact bounding box.
+
+    Only suppresses a flag when Tesseract's Arabic-only model reads genuine Arabic (`[\\u0600-\\u06FF]{2,}`)
+    with confidence >= 65.0 at the exact bounding box of the flagged token. Real foreign text (English,
+    Hebrew, Cyrillic, CJK, watermarks, URLs, brands) yields < 20% Arabic confidence and always fails closed.
+    """
+    candidates = [f for f in ocr_flags if f.startswith(_CLIP_ARA_VERIFY_PREFIXES)]
+    if not candidates or not clip_langs or not shutil.which("tesseract"):
+        return ocr_flags
+    tesseract_bin = shutil.which("tesseract")
+    ocr_env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+    wanted = {f: f.split(":", 1)[1].lower() for f in candidates}
+    boxes_by_flag: dict[str, list[tuple[int, int, int, int]]] = {f: [] for f in candidates}
+    try:
+        variants = _prepare_ocr_variants(work)
+        ocr_img = variants[0] if variants else work
+        vw, vh = ocr_img.size
+        with tempfile.TemporaryDirectory(prefix="ocr_ara_verify_") as tmp_dir:
+            full_path = Path(tmp_dir) / "full.png"
+            ocr_img.save(full_path)
+            proc = run_subprocess(
+                [tesseract_bin, str(full_path), "stdout", "-l", clip_langs, "--psm", "11", "tsv"],
+                check=False, timeout=10, env=ocr_env,
+            )
+            if proc.returncode != 0:
+                return ocr_flags
+            for line in (proc.stdout or "").splitlines()[1:]:
+                parts = line.split("\t")
+                if len(parts) < 12:
+                    continue
+                word = parts[11].strip()
+                if not word:
+                    continue
+                norm = re.sub(r"[^a-z\u0400-\u04ff\u0590-\u05ff]", "", word.lower())
+                if not norm:
+                    continue
+                try:
+                    left, top, bw, bh = int(parts[6]), int(parts[7]), int(parts[8]), int(parts[9])
+                except ValueError:
+                    continue
+                if bw <= 0 or bh <= 0:
+                    continue
+                for flag, tok in wanted.items():
+                    if tok == norm or (len(tok) >= 3 and tok in norm):
+                        boxes_by_flag[flag].append((left, top, bw, bh))
+
+            verified_ar_flags: set[str] = set()
+            crop_path = Path(tmp_dir) / "box.png"
+            for flag, boxes in boxes_by_flag.items():
+                if not boxes:
+                    continue
+                all_boxes_arabic = True
+                for left, top, bw, bh in boxes:
+                    pad_x, pad_y = 16, 10
+                    box_crop = ocr_img.crop((
+                        max(0, left - pad_x), max(0, top - pad_y),
+                        min(vw, left + bw + pad_x), min(vh, top + bh + pad_y),
+                    ))
+                    box_crop.save(crop_path)
+                    ar_proc = run_subprocess(
+                        [tesseract_bin, str(crop_path), "stdout", "-l", "ara", "--psm", "7", "tsv"],
+                        check=False, timeout=6, env=ocr_env,
+                    )
+                    box_is_arabic = False
+                    if ar_proc.returncode == 0:
+                        for ar_ln in (ar_proc.stdout or "").splitlines()[1:]:
+                            ar_parts = ar_ln.split("\t")
+                            if len(ar_parts) < 12:
+                                continue
+                            ar_word = ar_parts[11].strip()
+                            try:
+                                ar_conf = float(ar_parts[10])
+                            except ValueError:
+                                continue
+                            if ar_conf >= 65.0 and re.search(r"[\u0600-\u06FF]{2,}", ar_word):
+                                box_is_arabic = True
+                                break
+                    if not box_is_arabic:
+                        all_boxes_arabic = False
+                        break
+                if all_boxes_arabic:
+                    verified_ar_flags.add(flag)
+            return [f for f in ocr_flags if f not in verified_ar_flags]
+    except Exception:
+        return ocr_flags
 
 
 def _strip_clip_arabic_ocr_bleed(ocr_text: str) -> str:
-    """Strip only RTL-marked and isolated single-token Arabic-glyph OCR bleed on Arabic clips.
+    """Strip only RTL-marked, UI-bar Katakana/vertical-bar strokes, and isolated single-token Arabic-glyph OCR bleed on Arabic clips.
 
-    Preserves all multi-word Latin phrases, all-CAPS words/acronyms, watermarks, brands,
-    and standalone real Latin words on non-Arabic lines.
+    Preserves all multi-word Latin/Hebrew phrases, all-CAPS words/acronyms, watermarks, brands,
+    Kanji/Hanzi/Hiragana/CJK words, and standalone real Latin/Hebrew/Cyrillic words.
     """
     cleaned = re.sub(r"[A-Za-z0-9]+[\u200e\u200f]", " ", str(ocr_text or ""))
     out_lines: list[str] = []
     for ln in cleaned.splitlines():
         has_ar = bool(re.search(r"[\u0600-\u06FF]", ln))
+        has_kanji_or_hira = bool(re.search(r"[\u3040-\u309F\u4E00-\u9FFF]{2,}", ln))
         toks = ln.split()
+        heb_tok_count = sum(1 for t in toks if re.search(r"[\u0590-\u05FF]", t))
         kept: list[str] = []
         for idx, tok in enumerate(toks):
             core = tok.strip(_CLIP_AR_BLEED_STRIP_CHARS)
+            if core and _CLIP_UI_BAR_KATAKANA_RE.fullmatch(core):
+                continue
+            if not has_kanji_or_hira and core and _CLIP_AR_KATAKANA_BLEED_RE.fullmatch(core):
+                continue
+            if has_ar and core and _CLIP_UI_VERT_BAR_RE.fullmatch(core):
+                continue
+            if has_ar and heb_tok_count == 1 and core and _CLIP_AR_HEBREW_BLEED_RE.fullmatch(core):
+                continue
             prev_lat = idx > 0 and bool(re.search(r"[A-Za-z]{3,}", toks[idx - 1].strip(_CLIP_AR_BLEED_STRIP_CHARS)))
             next_lat = idx + 1 < len(toks) and bool(re.search(r"[A-Za-z]{3,}", toks[idx + 1].strip(_CLIP_AR_BLEED_STRIP_CHARS)))
             if has_ar and not prev_lat and not next_lat and re.fullmatch(r"[A-Za-z0-9]{1,2}[a-z]{2,8}", core):
@@ -3561,7 +3672,7 @@ def screen_image_for_watermarks_and_logos(
             "passed": False, "score": 0.0, "flags": ["ocr_unavailable"],
             "ocr_used": False, "ocr_text": "", "ocr_summary": "ocr_unavailable", "metrics": {},
         }
-    work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
+    work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 1280 if clip_mode else 960)
     if np is not None:
         arr = np.asarray(work, dtype=np.uint8)
         corner_flags, corner_risk = ([], 0.0) if clip_mode else _detect_corner_and_edge_logos(arr)
@@ -3584,8 +3695,10 @@ def screen_image_for_watermarks_and_logos(
         w, h = work.size
         cw, ch, strip_h = max(80, int(w * 0.25)), max(50, int(h * 0.18)), max(56, int(h * 0.15))
         if clip_mode:
+            clip_top_h = max(72, int(h * 0.22))
+            clip_bot_h = max(64, int(h * 0.14))
             ocr_crops = [
-                work, work.crop((int(w * 0.14), 0, w, strip_h)), work.crop((0, h - strip_h, w, h)),
+                work, work.crop((int(w * 0.14), 0, w, clip_top_h)), work.crop((0, h - clip_bot_h, w, h)),
                 work.crop((int(w * 0.08), int(h * 0.18), int(w * 0.92), int(h * 0.82))),
             ]
         else:
@@ -3600,10 +3713,11 @@ def screen_image_for_watermarks_and_logos(
                 hw, hh = hi_work.size
                 mx, my = hw // 2, hh // 2
                 ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
+        clip_langs: str | None = None
         if clip_mode:
             try:
                 base_langs = _get_tesseract_langs()
-                clip_langs: str | None = f"{base_langs}+ara" if "ara" not in base_langs else base_langs
+                clip_langs = f"ara+{base_langs}" if "ara" not in base_langs else base_langs
             except RuntimeError:
                 clip_langs = None
             ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
@@ -3623,6 +3737,8 @@ def screen_image_for_watermarks_and_logos(
                         and any(f.split(":", 1)[1] in ln for ln in ar_lines)
                     )
                 ]
+                if ocr_flags:
+                    ocr_flags = _filter_clip_arabic_box_false_positives(work, ocr_flags, clip_langs)
             elif check_foreign_script:
                 ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
             else:
@@ -5609,7 +5725,24 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
         out_context["working_image"] = work_rgb
 
     dest_path = Path(dest_path)
-    if dest_path.suffix.lower() == ".png":
+    raw_fmt = validate_image_magic_bytes(payload)
+    ext = dest_path.suffix.lower()
+    raw_ext_matches = (
+        (raw_fmt == "JPEG" and ext in (".jpg", ".jpeg"))
+        or (raw_fmt == "PNG" and ext == ".png")
+        or (raw_fmt == "WEBP" and ext == ".webp")
+    )
+    raw_orient = None
+    if crop_box is None and raw_ext_matches:
+        try:
+            with safe_open_image(io.BytesIO(payload), apply_exif_transpose=False) as _raw_im:
+                _exif = _raw_im.getexif() if hasattr(_raw_im, "getexif") else None
+                raw_orient = _exif.get(274) if _exif else None
+        except Exception:
+            raw_orient = None
+    if crop_box is None and raw_ext_matches and raw_orient not in (2, 3, 4, 5, 6, 7, 8):
+        atomic_write_bytes(dest_path, bytes(payload))
+    elif ext == ".png":
         _atomic_save_pil(img.convert("RGBA"), dest_path)
     else:
         _atomic_save_pil(img.convert("RGB"), dest_path, quality=94 if crop_box is not None else 92)

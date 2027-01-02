@@ -190,7 +190,7 @@ class S31ExchangeRate1310(ShotScene):
 
         badge_iqd.next_to(bezel.get_bottom() + UP * 0.56 + RIGHT * 1.90, ORIGIN, buff=0)
         badge_usd.next_to(bezel.get_bottom() + UP * 0.56 + LEFT * 1.90, ORIGIN, buff=0)
-        conduit = Line(badge_iqd.get_left() + LEFT * 0.08, badge_usd.get_right() + RIGHT * 0.08, color=GOLD, stroke_width=3.2, stroke_opacity=0.72)
+        conduit = Line(badge_iqd.get_left() + LEFT * 0.08, badge_usd.get_right() + RIGHT * 0.08, color=GOLD, stroke_width=3.2, stroke_opacity=0.95)
         fx_packets = attach_fg_flow_packets(self, conduit, color=TEAL, count=3, radius=0.065, speed=0.58)
 
         spark_pts = [
@@ -434,7 +434,7 @@ class S34CustomsAlone(ShotScene):
 
         def _ship_container(w: float, h: float, col: str) -> VGroup:
             body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.92, stroke_color=C.CREAM, stroke_width=1.8, stroke_opacity=0.90)
-            ribs = VGroup(*[Line(body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08, body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08, color=_SURFACE_DARK, stroke_width=2.2, stroke_opacity=0.45) for x in (-0.8, -0.4, 0.0, 0.4, 0.8)])
+            ribs = VGroup(*[Line(body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08, body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08, color=C.BG_DEEP, stroke_width=2.2, stroke_opacity=0.92) for x in (-0.8, -0.4, 0.0, 0.4, 0.8)])
             return VGroup(body, ribs)
 
         c_bot1 = _ship_container(1.82, 0.68, C.GOLD)
@@ -516,9 +516,9 @@ class S35FarFromSecond(ShotScene):
             max_height=2.64,
             min_height=0.12,
             tower_depth=0.38,
-            buff=0.88,
+            buff=0.80,
             plinth_color=gold_c,
-            plinth_width=4.40,
+            plinth_width=4.24,
             tilt_deg=(16, 0),
             label_size=SIZE.footnote,
             label_weight="Regular",
@@ -543,12 +543,12 @@ class S35FarFromSecond(ShotScene):
                 ("توفير منقول", EPISODE_FACTS.reported_savings_millions, f"{EPISODE_FACTS.reported_savings_millions} مليون دولار", C.TEAL_LIGHT),
                 ("ضريبة افتراضية", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", C.SKY_TINT),
             ],
-            max_value=float(customs_m), width=5.20, bar_height=0.12, depth=0.08,
+            max_value=float(customs_m), width=5.60, bar_height=0.12, depth=0.08,
             row_buff=0.30, label_size=SIZE.body, value_size=32, value_weight="BOLD",
         )
         sep = divider(color=GOLD, height=2.95, orientation="v", opacity=0.85, stroke_width=1.6)
         note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=10.80)
-        top_split = rtl_row(tower_stage, sep, chart, buff=0.46, aligned_edge=ORIGIN)
+        top_split = rtl_row(tower_stage, sep, chart, buff=0.30, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 

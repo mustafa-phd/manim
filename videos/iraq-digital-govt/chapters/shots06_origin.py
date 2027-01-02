@@ -195,16 +195,16 @@ class S37Timeline(ShotScene):
             ("حزيران 2026", "دراسة الجدوى", SKY, C.SKY_TINT, 1.48, "clipboard-data-fill"),
             (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", GOLD, C.GOLD_LIGHT, 1.88, "bank2"),
         ]
-        n = len(milestones)
-        slot_w = 2.76
-        cap_max_w = slot_w - 0.40
+        slot_widths = (2.66, 2.74, 2.44, 3.28)
+        slot_w = slot_widths[0]
         slot_anchors = VGroup(*[
-            Rectangle(width=slot_w, height=0.02, fill_opacity=0.0, stroke_opacity=0.0)
-            for _ in range(n)
+            Rectangle(width=sw, height=0.02, fill_opacity=0.0, stroke_opacity=0.0)
+            for sw in slot_widths
         ]).arrange(LEFT, buff=0.0)
 
         cols, pedestals, beacons = [], [], []
         for idx, (date_txt, label_txt, accent, txt_col, pillar_h, icon_name) in enumerate(milestones):
+            cap_max_w = slot_widths[idx] - 0.12
             pillar = tower_3d(
                 height=pillar_h, width=0.72, depth=0.38, color=accent,
                 accent=C.GOLD_LIGHT if accent == GOLD else accent,
@@ -284,7 +284,7 @@ class S38Overlap(ShotScene):
         t1_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
-        t1_end_dot = Dot(radius=0.07, color=TEAL, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
+        t1_end_dot = Dot(radius=0.07, color=C.BG_DEEP, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
         t1_head = VGroup(t1_lbl, t1_date)
         t1_lbl.align_to(t1_bg, RIGHT)
         t1_date.align_to(t1_bg, LEFT)
@@ -296,7 +296,7 @@ class S38Overlap(ShotScene):
         t2_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
-        t2_start_dot = Dot(radius=0.07, color=GOLD, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
+        t2_start_dot = Dot(radius=0.07, color=C.BG_DEEP, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
         t2_head = VGroup(t2_lbl, t2_date)
         t2_lbl.align_to(t2_bg, RIGHT)
         t2_date.align_to(t2_fill, LEFT)
@@ -325,7 +325,7 @@ class S38Overlap(ShotScene):
             DashedLine(
                 [ov_left + k * (ov_w / 4.0), ov_band.get_top()[1], 0],
                 [ov_left + k * (ov_w / 4.0), ov_band.get_bottom()[1], 0],
-                color=GOLD, stroke_width=1.4, stroke_opacity=0.45, dash_length=0.08,
+                color=C.GOLD_LIGHT, stroke_width=1.4, stroke_opacity=0.92, dash_length=0.08,
             )
             for k in (1, 2, 3)
         ])
@@ -461,7 +461,7 @@ class S40TwoStories(ShotScene):
     def _build_speaker_panel(self, portrait, name: str, tag: str, body_txt: str, *, color: str, fg_color: str, phase: float, row_buff: float):
         n_mob = ar_title(name, size=SIZE.h2, color=fg_color, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t_mob = ar_body_line(tag, size=SIZE.body, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
-        b_mob = ar_body_line(body_txt, size=28, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
+        b_mob = ar_body_line(body_txt, size=30, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
         wave = _audio_waveform(self, color, width=2.10, bars=9, phase_offset=phase)
         sp_rule = fitted_rule([n_mob, t_mob, b_mob], color=color, opacity=0.85, stroke_width=1.6, max_width=2.70)
         note = rtl_stack(n_mob, sp_rule, t_mob, b_mob, wave, buff=0.20, aligned_edge=RIGHT)
@@ -489,7 +489,7 @@ class S40TwoStories(ShotScene):
         sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
-        split = split_columns(right_half, left_half, buff=0.45, min_divider_buff=0.45, divider=sep, aligned_edge=ORIGIN, symmetric=True)
+        split = split_columns(right_half, left_half, buff=0.34, min_divider_buff=0.34, divider=sep, aligned_edge=ORIGIN, symmetric=True)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
         attach_fg_pulse(self, vs_txt, base_opacity=0.88, amp=0.10, freq=2.4)
 
@@ -654,7 +654,7 @@ class S43CvMinistries(ShotScene):
         col = rtl_stack(speaker_name, sep_div, rows_stack, buff=0.34, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.56)
 
-        spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
+        spine_line = Line(d1.get_center(), d3.get_center(), color=C.GOLD_LIGHT, stroke_width=2.6, stroke_opacity=0.95)
         spine_pkts = attach_fg_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
         cine(

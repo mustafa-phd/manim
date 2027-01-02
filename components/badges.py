@@ -266,7 +266,9 @@ def _num_markup(text, size, color, *, weight=None):
     """Render a numeric/symbol fragment via canonical components.arabic.ar_numeric_markup()."""
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     kw = {"weight": weight} if weight is not None else {}
-    return ar_numeric_markup(text, size=eff_size, color=color, enforce_min_size=True, **kw)
+    mob = ar_numeric_markup(text, size=eff_size, color=color, enforce_min_size=True, **kw)
+    mob.source_text = str(text)
+    return mob
 
 
 def _lift_thousands_comma(mob, raw: str):

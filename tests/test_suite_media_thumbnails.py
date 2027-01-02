@@ -3485,6 +3485,67 @@ def test_get_tesseract_langs_fails_closed_on_missing_packs(monkeypatch):
     assert media_selector._get_tesseract_langs() == "+".join(media_selector.REQUIRED_TESSERACT_LANGS)
 
 
+def test_download_verified_image_preserves_raw_bytes_and_sha256_when_uncropped(tmp_path, monkeypatch):
+    """Uncropped downloads with matching format and normal orientation must preserve exact bytes & SHA-256."""
+    import hashlib
+    import io
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (24, 48, 96)).save(buf, format="JPEG", quality=85)
+    raw_bytes = buf.getvalue()
+    expected_sha = hashlib.sha256(raw_bytes).hexdigest()
+
+    class _FakeResp:
+        content = raw_bytes
+        _bounded_content = raw_bytes
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(media_selector, "require_online", lambda *_a, **_kw: None)
+    monkeypatch.setattr(media_selector, "_safe_http_get", lambda *_a, **_kw: _FakeResp())
+    dest = tmp_path / "plate.jpg"
+    w, h = media_selector.download_verified_image(
+        "https://upload.wikimedia.org/wikipedia/commons/test.jpg",
+        dest,
+        allowed_domains={"upload.wikimedia.org"},
+        screen=False,
+        min_width=32,
+        min_height=32,
+        min_aspect=1.0,
+        resolve_dns=False,
+    )
+    assert (w, h) == (64, 48)
+    assert dest.read_bytes() == raw_bytes
+    assert hashlib.sha256(dest.read_bytes()).hexdigest() == expected_sha
+
+
+def test_clip_mode_ocr_strips_arabic_ui_bleed_but_fails_closed_on_real_foreign_text():
+    """clip_mode must strip Arabic/UI geometric bleed while failing closed on real foreign-script text."""
+    # Arabic UI bleed tokens (Katakana bars, vertical grid strokes, isolated Hebrew bleed, RTL-marked Latin)
+    bleed_sample = (
+        "24 デー 一 一 一\n"
+        "وحدة العد 75 LLLLI LILIII\n"
+        "تجميع التشكيلات daa」\u200f واحدة\n"
+        "الذكاء الأمن ٠ רחב\n"
+    )
+    cleaned = media_selector._strip_clip_arabic_ocr_bleed(bleed_sample)
+    assert media_selector.scan_ocr_foreign_text(cleaned) == []
+
+    # Real foreign scripts MUST remain flagged after bleed stripping
+    for real_sample, expected_prefix in (
+        ("Getty Images watermark", "ocr_watermark:"),
+        ("BREAKING NEWS LIVE", "ocr_foreign_latin:"),
+        ("東京新聞 ニュース", "ocr_foreign_cjk:"),
+        ("שלום עולם", "ocr_foreign_hebrew:"),
+        ("Новости дня", "ocr_foreign_cyrillic:"),
+    ):
+        real_cleaned = media_selector._strip_clip_arabic_ocr_bleed(real_sample)
+        flags = media_selector.scan_ocr_foreign_text(real_cleaned)
+        assert any(f.startswith(expected_prefix) for f in flags), (real_sample, flags)
+
+
+
 
 
 

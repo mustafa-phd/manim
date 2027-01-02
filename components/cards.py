@@ -1093,9 +1093,9 @@ def _phone_app_grid(inner_max_w: float, accent: str, app_icons):
         tiles.append(Group(tile_bg, tile_ic))
     app_tiles_grp = Group(*tiles).arrange_in_grid(rows=rows, cols=cols, buff=tile_buff)
     page_dots = VGroup(
-        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.96),
         Dot(radius=0.032, color=_ui_color(accent, C.BG_DEEP), fill_opacity=0.98),
-        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.96),
     ).arrange(RIGHT, buff=0.08)
     return app_tiles_grp, Group(app_tiles_grp, page_dots).arrange(DOWN, buff=0.11)
 

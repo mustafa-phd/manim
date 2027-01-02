@@ -71,7 +71,6 @@ from components.cards import (
     editorial_line as _editorial_line,
 )
 from components.layout import (
-    SAFE_CONTENT_WIDTH,
     align_rtl_columns,
     divider as _divider,
     fitted_rule,
@@ -500,20 +499,20 @@ class S114HundredDayPlan(ShotScene):
             blk.title_mob = t_mob
             return blk
 
-        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT)
+        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT, mw=3.50)
         s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT)
         s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT)
 
         timeline = fixed_slot_timeline_rtl(
             [s1, s2, s3],
-            width=SAFE_CONTENT_WIDTH,
+            width=11.20,
             rail_color=SKY,
             beacon_colors=(GOLD, CORAL, SKY),
             beacon_radius=0.28,
             beacon_height=0.34,
             rail_height=0.16,
             rail_depth=0.36,
-            col_buff=0.44,
+            col_buff=0.24,
             show_dividers=True,
             divider_color=(GOLD, SKY),
             divider_height=1.75,
@@ -1293,7 +1292,7 @@ class S122Verdict(ShotScene):
             gauge = speedometer_gauge(
                 0.0, sub, max_value=100.0, value_text=title, is_percent=False,
                 radius=0.86, size="compact", color=col, value_size=SIZE.card_title,
-                label_size=SIZE.body, label_weight="Regular", label_buff=0.42, start_at_zero=True,
+                label_size=SIZE.body, label_weight="Regular", label_buff=0.42, label_max_width=3.15, start_at_zero=True,
             )
             return gauge, plinth_3d(2.25, col)
 
@@ -1303,7 +1302,7 @@ class S122Verdict(ShotScene):
 
         d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.85)
         d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.85)
-        icon_gap = 0.42
+        icon_gap = 0.28
         d1.next_to(g2, RIGHT, buff=icon_gap)
         g1.next_to(d1, RIGHT, buff=icon_gap)
         d2.next_to(g2, LEFT, buff=icon_gap)
@@ -1482,10 +1481,10 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 
 def _build_endbridge_left_panel() -> Group:
     """Build the open RTL closing bridge panel sized for the middle band (strictly between top captions and end-screen cards)."""
-    next_ep_lbl = ar_line("الحلقة القادمة", 8.40, size=SIZE.card_title, color=C.GOLD_TINT)
+    next_ep_lbl = ar_line("الحلقة القادمة", 8.40, size=30, color=C.GOLD_TINT)
     ur_sub_txt = ar_body_line(
         "بوابة أور",
-        size=SIZE.body,
+        size=28,
         weight="NORMAL",
         color=C.TEAL_LIGHT,
         max_width=2.90,
@@ -1494,31 +1493,31 @@ def _build_endbridge_left_panel() -> Group:
     )
     ip_sub_txt = ar_body_line(
         "عراق باس",
-        size=SIZE.body,
+        size=28,
         weight="NORMAL",
         color=C.GOLD_LIGHT,
         max_width=2.90,
         alignment="RIGHT",
         strict_single_line=True,
     )
-    ur_logo = load_product_logo("ur_portal.png", height=0.38)
-    iraqpass_ic = qmark(size=58, color=GOLD, bg=C.BG)
+    ur_logo = load_product_logo("ur_portal.png", height=0.30)
+    iraqpass_ic = qmark(size=42, color=GOLD, bg=C.BG)
 
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
-    sep_conj = ar_body_line("و", size=26, weight="NORMAL", color=C.CREAM, max_width=0.55, alignment="CENTER", strict_single_line=True)
+    sep_conj = ar_body_line("و", size=34, weight="NORMAL", color=C.CREAM, max_width=0.55, alignment="CENTER", strict_single_line=True)
     promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.20, aligned_edge=ORIGIN)
 
     sep = _divider(color=TEAL, width=8.40, orientation="h", stroke_width=1.4, opacity=0.85)
 
-    act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.30, size=SIZE.body, color=C.CREAM)
+    act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.30, size=28, color=C.CREAM)
     bridge_arrow = Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=2.6)
-    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.10, size=SIZE.body, color=C.GOLD_TINT)
+    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.10, size=28, color=C.GOLD_TINT)
     action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.22)
 
-    end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.40, size=SIZE.body, color=C.CREAM)
-    lower_blk = rtl_stack(promise_sub, sep, action_row, end_cue, buff=0.16, aligned_edge=RIGHT)
-    left_plaque = rtl_stack(next_ep_lbl, lower_blk, buff=0.20, aligned_edge=RIGHT)
+    end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.40, size=28, color=C.CREAM)
+    lower_blk = rtl_stack(promise_sub, sep, action_row, end_cue, buff=0.06, aligned_edge=RIGHT)
+    left_plaque = rtl_stack(next_ep_lbl, lower_blk, buff=0.06, aligned_edge=RIGHT)
     left_plaque.bridge_arrow = bridge_arrow
     left_plaque.act_l = act_l
     return left_plaque
@@ -1625,7 +1624,7 @@ class S124EndBridge(ShotScene):
         )
 
         # Middle band top edge sits strictly below TOP_CAPTION_SAFE_ZONE (y_bottom = +2.00)
-        promise_main = fit(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=C.CREAM), 10.40)
+        promise_main = fit(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=C.CREAM), 10.60)
         promise_main.next_to([0.0, self.MIDDLE_BAND_TOP_Y, 0.0], DOWN, buff=0.0)
         promise_main.align_to([5.58, 0, 0], RIGHT)
         clamp_safe(promise_main)
@@ -1648,7 +1647,7 @@ class S124EndBridge(ShotScene):
         ).match_x(badge_bg).match_y(badge_bg)
         status_badge = VGroup(badge_bg, badge_bar)
         right_plaque = smartphone_mockup(
-            target_height=1.94,
+            target_height=1.74,
             accent=TEAL,
             emblem_mob=ur_logo_phone,
             show_chip=False,
@@ -1660,16 +1659,16 @@ class S124EndBridge(ShotScene):
         )
         right_plaque.step_bars = list(right_plaque.bars)
         right_plaque.status_badge = status_badge
-        divider = _divider(color=GOLD, height=1.90, orientation="v", stroke_width=1.4, opacity=0.85)
+        divider = _divider(color=GOLD, height=1.70, orientation="v", stroke_width=1.4, opacity=0.85)
         left_plaque = _build_endbridge_left_panel()
 
         main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.44, aligned_edge=ORIGIN)
-        main_band.next_to(promise_main, DOWN, buff=0.18)
+        main_band.next_to(promise_main, DOWN, buff=0.08)
         main_band.align_to([5.58, 0, 0], RIGHT)
-        avail_h = float(promise_main.get_bottom()[1]) - 0.18 - self.MIDDLE_BAND_BOTTOM_Y
+        avail_h = float(promise_main.get_bottom()[1]) - 0.08 - self.MIDDLE_BAND_BOTTOM_Y
         if avail_h > 0.2 and main_band.height > avail_h:
             main_band.scale(avail_h / main_band.height)
-            main_band.next_to(promise_main, DOWN, buff=0.18)
+            main_band.next_to(promise_main, DOWN, buff=0.08)
             main_band.align_to([5.58, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < self.MIDDLE_BAND_BOTTOM_Y:
             main_band.next_to([main_band.get_center()[0], self.MIDDLE_BAND_BOTTOM_Y, 0], UP, buff=0)
