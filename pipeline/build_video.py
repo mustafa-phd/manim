@@ -71,6 +71,7 @@ from pipeline.common import (
     safe_ffmpeg_io_path,
     safe_open_image,
     sha256_file,
+    unique_temp_path,
 )
 
 _bootstrap_cli_package(__package__, __file__)
@@ -3516,8 +3517,11 @@ def _prepare_profile_audio_mix(
     ctx["profile_audio_is_mixed_wav"] = False
     profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
     if args.music or profile_sounds:
-        tmp_mix_wav = ctx["ep_build_dir"] / f".{ref_video.stem}_{suffix}.wav"
-        tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
+        tmp_mix_wav = unique_temp_path(
+            ctx["ep_build_dir"],
+            prefix=f".{ref_video.stem}_{suffix}.",
+            suffix=".wav",
+        )
         try:
             dur = audio_master.probe_media_duration(ref_video)
             eff_music_db, _, _ = audio_master.resolve_music_headroom_db(

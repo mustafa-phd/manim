@@ -28,6 +28,7 @@ if __package__ in (None, ""):
 from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
 from pipeline.common import (
     FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+    atomic_copy_file,
     atomic_write_bytes,
     atomic_write_json,
     atomic_write_text,
@@ -67,7 +68,7 @@ def is_image_file(path: str | Path) -> bool:
 def _strip_c2pa_png(src: Path, dst: Path) -> bool:
     raw = src.read_bytes()
     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
-        shutil.copy2(src, dst)
+        atomic_copy_file(src, dst)
         return False
     out = bytearray(raw[:8])
     pos = 8
@@ -95,7 +96,7 @@ def _strip_c2pa_png(src: Path, dst: Path) -> bool:
 def _strip_c2pa_jpeg(src: Path, dst: Path) -> bool:
     raw = src.read_bytes()
     if not raw.startswith(b"\xff\xd8"):
-        shutil.copy2(src, dst)
+        atomic_copy_file(src, dst)
         return False
     out = bytearray(raw[:2])
     idx = 2
@@ -132,8 +133,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
     scan = inspect_c2pa_jumbf(src)
     if not scan["has_c2pa"]:
         if src.resolve() != dst.resolve():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            atomic_copy_file(src, dst)
         return False
 
     safe_src = safe_ffmpeg_io_path(src)
@@ -213,7 +213,7 @@ def strip_c2pa_metadata(
         return _strip_c2pa_jpeg(src, dst)
     if ext in {".mp4", ".mov", ".m4v", ".m4a"}:
         return _strip_c2pa_mp4(src, dst, timeout=timeout)
-    shutil.copy2(src, dst)
+    atomic_copy_file(src, dst)
     return False
 
 
@@ -335,7 +335,7 @@ def _stage_deliverable_file(
 ) -> dict[str, object]:
     target_name = _target_package_name(src)
     dst = out / target_name
-    if dst.exists():
+    if dst.exists() or dst.is_symlink():
         raise SystemExit(f"Output collision: {dst} already exists")
     c2pa_info: dict[str, object] | None = None
     if is_media_file(src) or is_image_file(src):
@@ -352,11 +352,11 @@ def _stage_deliverable_file(
                 action = "stripped"
                 c2pa_state["stripped"].append(target_name)
             else:
-                shutil.copy2(src, dst)
+                atomic_copy_file(src, dst)
                 action = "preserved"
                 c2pa_state["preserved"].append(target_name)
         else:
-            shutil.copy2(src, dst)
+            atomic_copy_file(src, dst)
         c2pa_info = {
             "file": target_name,
             "has_c2pa_input": has_c2pa,
@@ -366,7 +366,7 @@ def _stage_deliverable_file(
         }
         c2pa_state["entries"].append(c2pa_info)
     else:
-        shutil.copy2(src, dst)
+        atomic_copy_file(src, dst)
     facts = None
     if is_media_file(dst):
         facts = media_facts(dst, timeout=timeout)
@@ -417,14 +417,18 @@ def _stage_auxiliary_files(
     metadata_entry = None
     if metadata_src is not None:
         dst = out / metadata_src.name
-        shutil.copy2(metadata_src, dst)
+        if dst.exists() or dst.is_symlink():
+            raise SystemExit(f"Output collision: {dst} already exists")
+        atomic_copy_file(metadata_src, dst)
         digest, size = _pkg_record_aux_file(dst, "metadata", entries)
         metadata_entry = {"name": metadata_src.name, "bytes": size, "sha256": digest}
 
     sources_entry = None
     if sources_src is not None:
         dst = out / sources_src.name
-        shutil.copy2(sources_src, dst)
+        if dst.exists() or dst.is_symlink():
+            raise SystemExit(f"Output collision: {dst} already exists")
+        atomic_copy_file(sources_src, dst)
         digest, size = _pkg_record_aux_file(dst, "sources", entries)
         sources_entry = _summarize_sources_file(dst, digest, size)
 

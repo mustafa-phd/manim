@@ -70,6 +70,7 @@ from pipeline.common import (
     safe_open_image,
     sha256_file,
     sha256_file_and_size,
+    unique_temp_path,
 )
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
@@ -437,6 +438,9 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "kombinat espenhain", "espenhain",
     "souk al-mubarakiya", "souk al mubarakiya", "mubarakiya", "houmet souk",
     "castro urdiales",
+    # Generic off-subject plaques, inscriptions, clock towers, stained glass, villages & historical maps
+    "plaque", "commemorative plaque", "inscription", "uhrenturm", "clock tower",
+    "stained glass", "village", "forum entwicklung", "david rumsey",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -2822,25 +2826,36 @@ def _crop_has_text_energy(crop) -> bool:
     return edge_frac >= 0.004
 
 
+REQUIRED_TESSERACT_LANGS: tuple[str, ...] = ("eng", "rus", "heb", "jpn", "chi_sim", "chi_tra")
 _TESSERACT_LANGS_CACHE: str | None = None
 
 
-def _get_tesseract_langs() -> str:
-    """Return available multi-script Tesseract language string (preferring eng+rus+heb)."""
+def _get_tesseract_langs(*, strict: bool = True) -> str:
+    """Return verified multi-script Tesseract language string, failing closed if required packs are missing."""
     global _TESSERACT_LANGS_CACHE
     if _TESSERACT_LANGS_CACHE is not None:
         return _TESSERACT_LANGS_CACHE
     tesseract_bin = shutil.which("tesseract")
     if not tesseract_bin:
-        _TESSERACT_LANGS_CACHE = "eng"
-        return _TESSERACT_LANGS_CACHE
+        if strict:
+            raise RuntimeError("tesseract binary not found on PATH; multi-script OCR cannot fail open")
+        return "eng"
     try:
         proc = run_subprocess([tesseract_bin, "--list-langs"], check=False, timeout=5)
         installed = {line.strip().lower() for line in (proc.stdout or "").splitlines() if line.strip()}
-        wanted = [code for code in ("eng", "rus", "heb", "jpn", "chi_sim", "chi_tra") if code in installed]
-        _TESSERACT_LANGS_CACHE = "+".join(wanted) if wanted else "eng"
-    except Exception:
-        _TESSERACT_LANGS_CACHE = "eng"
+    except Exception as exc:
+        if strict:
+            raise RuntimeError(f"failed to query tesseract traineddata packs: {exc}") from exc
+        return "eng"
+    missing = [code for code in REQUIRED_TESSERACT_LANGS if code not in installed]
+    if missing:
+        if strict:
+            raise RuntimeError(
+                f"missing required multi-script tesseract traineddata pack(s): {', '.join(missing)}"
+            )
+        wanted = [code for code in REQUIRED_TESSERACT_LANGS if code in installed]
+        return "+".join(wanted) if wanted else "eng"
+    _TESSERACT_LANGS_CACHE = "+".join(REQUIRED_TESSERACT_LANGS)
     return _TESSERACT_LANGS_CACHE
 
 
@@ -3002,7 +3017,13 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
     if not active_crops:
         return True, ""
 
-    lang_arg = langs or _get_tesseract_langs()
+    if langs:
+        lang_arg = langs
+    else:
+        try:
+            lang_arg = _get_tesseract_langs()
+        except RuntimeError:
+            return False, ""
     if pytesseract is not None:
         try:
             return True, _ocr_extract_via_pytesseract(pytesseract, active_crops, lang_arg, timeout)
@@ -3579,8 +3600,15 @@ def screen_image_for_watermarks_and_logos(
                 hw, hh = hi_work.size
                 mx, my = hw // 2, hh // 2
                 ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
-        clip_langs = (f"{_get_tesseract_langs()}+ara" if (clip_mode and "ara" not in _get_tesseract_langs()) else None)
-        ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
+        if clip_mode:
+            try:
+                base_langs = _get_tesseract_langs()
+                clip_langs: str | None = f"{base_langs}+ara" if "ara" not in base_langs else base_langs
+            except RuntimeError:
+                clip_langs = None
+            ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
+        else:
+            ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
         if not ocr_used:
             ocr_flags.append("ocr_unavailable")
         elif ocr_text:
@@ -7870,6 +7898,16 @@ def audit_manifest_themes_parity(
         violations.append(f"media_themes.json missing {len(missing)} active manifest stem(s): " + ", ".join(missing[:5]))
     drifted_queries: list[str] = []
     drifted_context_ar: list[str] = []
+    denylisted_theme_queries: list[str] = []
+    for t_stem, t_entry in themes_data.items():
+        if t_stem in _RETIRED_THEME_KEYS or not isinstance(t_entry, dict):
+            continue
+        q_raw = str(t_entry.get("query") or "").strip().lower()
+        q_norm = re.sub(r"[_/\\|-]+", " ", q_raw)
+        if q_raw:
+            hit = next((sub for sub in EDITORIAL_DENYLIST_SUBSTRINGS if sub in q_raw or sub in q_norm), None)
+            if hit:
+                denylisted_theme_queries.append(f"{t_stem} ({hit!r})")
     for e in records:
         if not isinstance(e, dict):
             continue
@@ -7899,6 +7937,11 @@ def audit_manifest_themes_parity(
         violations.append(
             f"media_themes.json context_ar drift on {len(drifted_context_ar)} stem(s): "
             + ", ".join(sorted(drifted_context_ar)[:5])
+        )
+    if denylisted_theme_queries:
+        violations.append(
+            f"media_themes.json denylisted query terms on {len(denylisted_theme_queries)} stem(s): "
+            + ", ".join(sorted(denylisted_theme_queries)[:5])
         )
     return {"ep_dir": ep_dir, "themes_data": themes_data, "violations": violations, "theme_drift_paths": theme_drift_paths}
 
@@ -8206,12 +8249,13 @@ _HOST_ALLOWED_SOURCE_CATEGORIES: dict[str, frozenset[str]] = {
     "cdn.stocksnap.io": frozenset({"openverse", "aggregator", "real_photo"}),
     "pd.w.org": frozenset({"openverse", "aggregator", "real_photo"}),
 }
-_MEASURED_OCR_SUMMARY_RE = re.compile(r"^clean \(0 flags, text_density=\d+(?:\.\d+)?\)$")
+_MEASURED_OCR_SUMMARY_RE = re.compile(r"^clean \(0 flags, text_density=\d+\.\d{3}\)$")
+_LEGACY_NONZERO_2DEC_OCR_RE = re.compile(r"^clean \(0 flags, text_density=(?!0\.00\))\d+\.\d{2}\)$")
 
 
 def _audit_record_provenance_parity(rec: dict, label: str, *, require_measured_ocr: bool = False) -> list[str]:
     """Enforce source_domain == urlparse(source_url).netloc.lower(), host-matched source_category,
-    and measured ocr_summary format on remote/real-photo manifest entries."""
+    and exact three-decimal measured ocr_summary format on remote/real-photo manifest entries."""
     issues: list[str] = []
     src_url = str(rec.get("source_url") or "").strip()
     src_domain = str(rec.get("source_domain") or "").strip().lower()
@@ -8227,13 +8271,20 @@ def _audit_record_provenance_parity(rec: dict, label: str, *, require_measured_o
             issues.append(f"{label}: source_category={src_cat!r} mismatches host {url_host!r} (allowed: {sorted(allowed_cats)})")
     if require_measured_ocr or "ocr_summary" in rec:
         ocr_raw = str(rec.get("ocr_summary") or "").strip()
+        is_legacy_minimal = (
+            "is_4k" in rec
+            and "screening_method" not in rec
+            and "pixel_subject_summary" not in rec
+        )
         if not ocr_raw:
             if require_measured_ocr:
                 issues.append(f"{label}: missing required measured ocr_summary provenance field")
-        elif not _MEASURED_OCR_SUMMARY_RE.fullmatch(ocr_raw):
+        elif not _MEASURED_OCR_SUMMARY_RE.fullmatch(ocr_raw) and not (
+            is_legacy_minimal and _LEGACY_NONZERO_2DEC_OCR_RE.fullmatch(ocr_raw)
+        ):
             issues.append(
                 f"{label}: unmeasured or placeholder ocr_summary={ocr_raw!r} "
-                "(must match 'clean (0 flags, text_density=<float>)')"
+                "(must match 'clean (0 flags, text_density=<0.000>)')"
             )
     return issues
 
@@ -8868,7 +8919,7 @@ def _validate_manifest_url_filename_and_orbital_coherence(
     fname_folded = _fold_latin_diacritics(fname_raw).lower()
     fname_tokens = _tokenize_semantic(fname_folded, include_arabic=True) | _extract_raw_alpha_tokens(fname_folded)
     claim_blob = f"{entry.get('attribution') or ''} {entry.get('description') or ''}"
-    foreign_in_fname = (fname_tokens & FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
+    foreign_in_fname = fname_tokens & FOREIGN_CITY_LANDMARK_TOKENS
     if foreign_in_fname and _FABRICATED_CLAIM_RE.search(claim_blob):
         if not (fname_tokens & _POSITIVE_IRAQ_MENA_ANCHORS):
             violations.append(
@@ -8892,7 +8943,6 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
     q_tokens = _tokenize_semantic(ctx_text, include_arabic=True)
     en_q_tokens = _tokenize_semantic(query_text, include_arabic=False)
     q_raw_alpha = _extract_raw_alpha_tokens(ctx_text)
-    q_norm = re.sub(r"[_/\\-]+", " ", query_text.lower())
     cand_raw = unquote(
         f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} "
         f"{entry.get('title') or ''} {entry.get('description') or ''} {entry.get('categories') or ''}"
@@ -8920,7 +8970,7 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
     brand_hits = (cand_raw_alpha & CORPORATE_BRAND_TOKENS) - q_raw_alpha
     if brand_hits:
         violations.append(f"{label}: corporate brand token ({sorted(brand_hits)[0]!r}) forbidden on manifest asset")
-    foreign_hits = ((cand_tokens | cand_raw_alpha) & FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
+    foreign_hits = (cand_tokens | cand_raw_alpha) & FOREIGN_CITY_LANDMARK_TOKENS
     has_iraqi_or_mena_ctx = bool(q_tokens & MENA_GEO_TOKENS) or any(tok in ar_ctx for tok in _IRAQI_AR_GEO_MINISTRY_TOKENS)
     if has_iraqi_or_mena_ctx and foreign_hits:
         violations.append(f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene")
@@ -8936,7 +8986,7 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
     )
     if is_institutional_or_skyline:
         for category, patterns in _OFF_SUBJECT_INSTITUTIONAL_PATTERNS:
-            hit = next((pat for pat in patterns if pat in cand_norm and pat not in q_norm), None)
+            hit = next((pat for pat in patterns if pat in cand_norm), None)
             if hit:
                 violations.append(f"{label}: off-subject {category} token ({hit!r}) forbidden on institutional/skyline query")
 
@@ -9287,10 +9337,17 @@ def _hydrate_single_entry(
 
     min_w = MIN_MANIFEST_NATIVE_WIDTH
     min_h = MIN_MANIFEST_NATIVE_HEIGHT
+    tmp_dest: Path | None = None
+    promoted = False
     try:
+        tmp_dest = unique_temp_path(
+            dest.parent,
+            prefix=f".{dest.stem}.hydrate.",
+            suffix=dest.suffix or ".jpg",
+        )
         download_verified_image(
             src_url,
-            dest,
+            tmp_dest,
             allowed_domains,
             timeout=timeout,
             screen=False,
@@ -9298,16 +9355,20 @@ def _hydrate_single_entry(
             min_height=min_h,
             min_aspect=MIN_REMOTE_ASPECT,
         )
-        fsize, actual_sha = sha256_file_and_size(dest)
+        fsize, actual_sha = sha256_file_and_size(tmp_dest)
         if fsize > MAX_IMAGE_BYTES:
-            dest.unlink(missing_ok=True)
             return norm_rel, "download_error", f"Downloaded size {fsize:,} exceeds MAX_IMAGE_BYTES"
         if expected_sha and actual_sha.lower() != expected_sha:
-            dest.unlink(missing_ok=True)
             return (norm_rel, "sha256_mismatch", f"expected {expected_sha}, got {actual_sha}",)
+        os.chmod(tmp_dest, 0o644)
+        os.replace(tmp_dest, dest)
+        promoted = True
         return norm_rel, "hydrated", ""
     except Exception as exc:
         return norm_rel, "download_error", f"{type(exc).__name__}: {exc}"
+    finally:
+        if tmp_dest is not None and not promoted:
+            tmp_dest.unlink(missing_ok=True)
 
 
 def hydrate_local_assets(
@@ -9381,8 +9442,12 @@ def _upgrade_single_entry_to_8k(
     except ValueError as exc:
         return None, rel, str(exc)
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_dest = dest.parent / f".{dest.stem}.upgrade8k.{os.getpid()}{dest.suffix or '.jpg'}"
+    tmp_dest = unique_temp_path(
+        dest.parent,
+        prefix=f".{dest.stem}.upgrade8k.",
+        suffix=dest.suffix or ".jpg",
+    )
+    promoted = False
     try:
         meta = resolve_aesthetic_background(
             norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains, ai_provider=ai_provider,
@@ -9400,11 +9465,11 @@ def _upgrade_single_entry_to_8k(
             and (_is_native_8k(new_w, new_h) or _is_native_8k(plate_w, plate_h)) and file_ok
         )
         if not (is_valid_remote_8k or is_valid_ai_8k):
-            tmp_dest.unlink(missing_ok=True)
             return None, norm_rel, f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found (got {meta.get('source_type')} {new_w}x{new_h})"
 
         os.chmod(tmp_dest, 0o644)
         os.replace(tmp_dest, dest)
+        promoted = True
         file_size, content_sha256 = sha256_file_and_size(dest)
         out_plate_w, out_plate_h = (plate_w, plate_h) if is_valid_ai_8k else (DEFAULT_W, DEFAULT_H)
         default_note = (
@@ -9426,8 +9491,10 @@ def _upgrade_single_entry_to_8k(
             merged_rec["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
         return normalize_manifest_entry(merged_rec), norm_rel, None
     except Exception as exc:
-        tmp_dest.unlink(missing_ok=True)
         return None, rel, f"{type(exc).__name__}: {exc}"
+    finally:
+        if not promoted:
+            tmp_dest.unlink(missing_ok=True)
 
 
 def upgrade_chapter_to_8k(
