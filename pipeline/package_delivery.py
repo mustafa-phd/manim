@@ -320,7 +320,7 @@ def _build_package_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--clips-dir", help="Optional episode HD clips/ directory to verify with clip-level OCR screening.")
     ap.add_argument("--episode", help="Optional episode slug under videos/<slug> whose clips/ directory should be verified with clip-level OCR.")
     ap.add_argument("--no-check-clip-ocr", action="store_true", help="Explicitly opt out of clip-level OCR screening during packaging.")
-    ap.add_argument("--strict-clip-ocr", action="store_true", help="Fail closed if tesseract is missing or clip-level OCR screening did not pass.")
+    ap.add_argument("--strict-clip-ocr", action="store_true", help="Require an explicit PASS clip OCR check (even when --clips-dir/--episode/--qc are omitted); clip OCR already fails closed on OCR_UNAVAILABLE by default unless --no-check-clip-ocr is passed.")
     return ap
 
 
@@ -519,7 +519,11 @@ def _pkg_extract_qc_clip_ocr(qc: dict | None) -> tuple[str | None, list[str]]:
 
 
 def _pkg_evaluate_clip_ocr(a, qc_data: dict | None) -> tuple[str, list[str]]:
-    """Run or validate clip-level OCR screening and return (clip_ocr_status, findings)."""
+    """Run or validate clip-level OCR screening and return (clip_ocr_status, findings).
+
+    Fail-closed by default: missing ``tesseract`` (``OCR_UNAVAILABLE``) raises ``ValueError``
+    unless ``--no-check-clip-ocr`` is explicitly passed.
+    """
     strict = bool(getattr(a, "strict_clip_ocr", False))
     opt_out = bool(getattr(a, "no_check_clip_ocr", False))
     if opt_out:
@@ -541,10 +545,10 @@ def _pkg_evaluate_clip_ocr(a, qc_data: dict | None) -> tuple[str, list[str]]:
             ep_dir = (repo_root / "videos" / str(episode_arg)).resolve()
             inferred_root = repo_root
         if not has_tesseract:
-            msg = "tesseract binary not found on PATH; clip-level OCR screening unavailable (fail-closed)"
-            if strict:
-                raise ValueError(msg)
-            return "OCR_UNAVAILABLE", [msg]
+            raise ValueError(
+                "tesseract binary not found on PATH; clip-level OCR screening unavailable "
+                "(OCR_UNAVAILABLE, fail-closed — install tesseract or pass --no-check-clip-ocr to opt out)"
+            )
         from pipeline import qc_local as _qc_local_mod
 
         audit = _qc_local_mod.audit_clips_directory(
@@ -567,13 +571,20 @@ def _pkg_evaluate_clip_ocr(a, qc_data: dict | None) -> tuple[str, list[str]]:
     qc_ocr_status, qc_ocr_findings = _pkg_extract_qc_clip_ocr(qc_data)
     if qc_ocr_status == "FAIL":
         raise ValueError(f"QC report recorded clip OCR failure: {'; '.join(qc_ocr_findings[:3]) or 'clip_ocr_status=FAIL'}")
+    if qc_ocr_status == "OCR_UNAVAILABLE":
+        raise ValueError(
+            f"QC report recorded OCR_UNAVAILABLE (fail-closed): "
+            f"{'; '.join(qc_ocr_findings[:3]) or 'install tesseract or pass --no-check-clip-ocr to opt out'}"
+        )
     if qc_ocr_status == "PASS":
         return "PASS", []
     if not has_tesseract:
-        msg = "tesseract binary not found on PATH; clip-level OCR status is fail-closed OCR_UNAVAILABLE"
         if strict:
-            raise ValueError(msg)
-        return "OCR_UNAVAILABLE", [msg]
+            raise ValueError(
+                "tesseract binary not found on PATH; clip-level OCR status is fail-closed OCR_UNAVAILABLE "
+                "(install tesseract or pass --no-check-clip-ocr to opt out)"
+            )
+        return "NOT_CONFIGURED", []
     if qc_ocr_status is not None:
         if strict:
             raise ValueError(f"Strict clip OCR requires PASS, got {qc_ocr_status}")
