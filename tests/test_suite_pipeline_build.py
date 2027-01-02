@@ -972,7 +972,7 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
         profile="facebook-1080p60",
         video=str(vid),
         out=str(sandbox / "fb_profile.mp4"),
-        voice=str(raw_pcm),
+        voice=str(mixed_wav),
         two_pass=False,
         tts_mastering=False,
         voice_pcm=True,
@@ -982,12 +982,10 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
         "ep_stem": "test_ep",
         "produced_video": vid,
         "produced_has_audio": False,
-        "profile_audio_override": mixed_wav,
-        "profile_audio_is_mixed_wav": True,
         "temp_intermediates": [],
     }
     build_video._handle_profile_export(prof_args, argparse.ArgumentParser(), ctx_profile)
-    assert not captured_export_kwargs.get("voice_pcm", False) and captured_export_kwargs["audio_path"] == mixed_wav
+    assert not captured_export_kwargs.get("voice_pcm", False) and captured_export_kwargs["audio_path"] == str(mixed_wav)
     expected_mez = {
         ("master", "ffv1"): "iraq_digital_govt_master_mezzanine_4k.mkv",
         ("master-8k", "ffv1"): "iraq_digital_govt_master_mezzanine_8k.mkv",
@@ -1222,7 +1220,6 @@ def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch:
             or {"out_dir": tmp_path / "stems", "manifest_path": tmp_path / "stems" / "stems_manifest.json"}
         ),
     )
-    monkeypatch.setattr(build_video, "_prepare_profile_audio_mix", lambda *_a, **_kw: stereo_wav)
     ctx_base = {
         "ep_dist_dir": tmp_path,
         "ep_build_dir": tmp_path,
@@ -1231,8 +1228,6 @@ def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch:
         "episode_dir": tmp_path,
         "produced_video": None,
         "produced_has_audio": False,
-        "profile_audio_override": None,
-        "profile_audio_is_mixed_wav": False,
         "temp_intermediates": [],
     }
     for fin_flag, prof_val, dur_val, out_name in (
@@ -4463,21 +4458,41 @@ def test_unified_swell_headroom_parity_across_mix_profile_and_me_exports(
     dyn_mods = [float(m) for m in re.findall(r"min\(([\d.]+),1\.0", dyn_fc)]
     assert dyn_mods and dyn_mods[0] > 1.33 and "alimiter=limit=0.1000" in dyn_fc
     captured_profile_kw, orig_builder = [], audio_master.build_dynamic_ducked_mix_cmd
+    cues_tl = tmp_path / "profile_cues.timeline.json"
+    cues_tl.write_text(json.dumps({"sounds": cues}), encoding="utf-8")
+    ref_mp4 = tmp_path / "ref.mp4"
+    ref_mp4.write_bytes(b"mp4")
+    orig_run_sub = audio_master.run_subprocess
+
+    def _run_mix_only(cmd, **kw):
+        if any(str(tmp_path / "prof_out.mp4") == str(a) for a in cmd):
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return orig_run_sub(cmd, **kw)
+
     with monkeypatch.context() as mp:
-        mp.setattr(build_video, "_load_profile_mix_sounds", lambda *_a, **_kw: cues)
-        mp.setattr(audio_master, "probe_media_duration", lambda *_a, **_kw: 2.5)
+        mp.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 2.5)
+        mp.setattr(
+            audio_master,
+            "_probe_export_input_media",
+            lambda *_a, **_kw: ({"input_color_space": "bt709", "input_color_range": "tv"}, False, True),
+        )
+        mp.setattr(audio_master, "run_subprocess", _run_mix_only)
         mp.setattr(
             audio_master,
             "build_dynamic_ducked_mix_cmd",
             lambda *a, **kw: captured_profile_kw.append(dict(kw)) or orig_builder(*a, **kw),
         )
-        args = SimpleNamespace(
-            voice=str(voice_wav), music=str(music_wav), voice_pcm=False, tts_mastering=False, keep_intermediates=True
+        audio_master.export_for_profile(
+            ref_mp4,
+            tmp_path / "prof_out.mp4",
+            "facebook-1080p60",
+            audio_path=voice_wav,
+            music_path=music_wav,
+            timeline_path=cues_tl,
+            apply_loudnorm=False,
+            video_duration=2.5,
         )
-        out_mix = build_video._prepare_profile_audio_mix(
-            args, {"ep_build_dir": tmp_path, "temp_intermediates": []}, tmp_path / "ref.mp4", None, None, "prof"
-        )
-    assert out_mix.is_file() and captured_profile_kw and captured_profile_kw[0]["music_db"] == -26.0
+    assert captured_profile_kw and captured_profile_kw[0]["music_db"] == -26.0
     stems_dir = tmp_path / "stems"
     stem_res = audio_master.export_dubbing_stems(
         voice_wav, stems_dir, sounds=cues, music_path=music_wav, duration=2.5, base_dir=tmp_path
@@ -5590,7 +5605,7 @@ def test_two_pass_crf_exclusion_and_build_video_cli_handoff(
             "--package",
         ]
     )
-    chain_ctx = {**base_ctx, "profile_audio_override": None}
+    chain_ctx = {**base_ctx}
     build_video._handle_profile_export(chain_args, parser, chain_ctx)
     assert chain_ctx["produced_video"] == export_out and chain_ctx["produced_has_audio"] is True
     build_video._handle_publish_stages(chain_args, parser, chain_ctx)
@@ -7420,7 +7435,6 @@ def test_release_packaging_discovery_and_repeated_video_cli_validation(tmp_path:
         "ep_stem": ep_slug,
         "produced_video": None,
         "produced_has_audio": False,
-        "profile_audio_override": None,
         "temp_intermediates": [],
     }
     for stage_argv, handler in (
@@ -9032,7 +9046,6 @@ def test_package_delivery_atomic_staging_modes_and_broken_symlink_rejection(tmp_
 
 def test_audio_master_and_build_video_unique_temp_wav_staging_and_cleanup(tmp_path: Path, monkeypatch):
     """LUFS ceiling, tension ducking, and profile audio mix use unique mkstemp WAVs with 0o644."""
-    import argparse
     import stat
 
     wav_path = tmp_path / "bg_stem.wav"
@@ -9072,18 +9085,297 @@ def test_audio_master_and_build_video_unique_temp_wav_staging_and_cleanup(tmp_pa
     w1.unlink(missing_ok=True)
     w2.unlink(missing_ok=True)
 
-    monkeypatch.setattr(audio_master, "probe_media_duration", lambda _p: 4.0)
-    monkeypatch.setattr(build_video, "run_subprocess", lambda *_a, **_kw: None)
-    args = argparse.Namespace(
-        voice=str(tmp_path / "v.wav"), music=str(tmp_path / "m.wav"), music_db=-22.0,
-        tts_mastering=False, voice_pcm=False, keep_intermediates=False,
+    assert not hasattr(build_video, "_prepare_profile_audio_mix")
+
+
+def test_unified_profile_mixing_standard_stems_and_av_parity(tmp_path: Path, monkeypatch):
+    """Unified export_for_profile mixing, --standard loudness propagation, default dubbing_stems, and A/V parity."""
+    import argparse
+
+    vid = tmp_path / "in.mp4"
+    voice = tmp_path / "voice.wav"
+    music = tmp_path / "music.wav"
+    sfx = tmp_path / "hit.wav"
+    out_mp4 = tmp_path / "out_profile.mp4"
+    for p in (vid, sfx):
+        p.write_bytes(b"data")
+    _write_test_wav(voice, channels=1, rate=48000, seconds=1.0, silent=False)
+    _write_test_wav(music, channels=2, rate=48000, seconds=1.0, silent=False)
+
+    build_dir = tmp_path / "build"
+    dist_dir = tmp_path / "dist"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    tl_path = build_dir / "sfx.timeline.json"
+    tl_path.write_text(
+        json.dumps({"sounds": [{"t": 0.4, "file": str(sfx), "preset": "tension_riser", "gain_db": -20.0}]}),
+        encoding="utf-8",
     )
-    ctx = {"ep_build_dir": tmp_path / "build", "temp_intermediates": []}
-    m1 = build_video._prepare_profile_audio_mix(args, ctx, tmp_path / "ref.mp4", None, None, "yt")
-    m2 = build_video._prepare_profile_audio_mix(args, ctx, tmp_path / "ref.mp4", None, None, "yt")
-    assert m1 != m2 and m1.name != ".ref_yt.wav" and len(ctx["temp_intermediates"]) == 2
-    m1.unlink(missing_ok=True)
-    m2.unlink(missing_ok=True)
+
+    # 1. Standalone _handle_profile_export discovers sfx.timeline.json & passes mix/standard kwargs
+    captured_profile_call: dict = {}
+
+    def _capture_export(src, out, prof, **kw):
+        captured_profile_call.update({"src": src, "out": out, "prof": prof, **kw})
+        return Path(out)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(build_video.audio_master, "export_for_profile", _capture_export)
+        parser = build_video._build_cli_parser()
+        args = parser.parse_args(
+            [
+                "--profile", "youtube-8k60",
+                "--video", str(vid),
+                "--voice", str(voice),
+                "--music", str(music),
+                "--standard", "ebu",
+                "--out", str(out_mp4),
+            ]
+        )
+        ctx = {
+            "ep_build_dir": build_dir,
+            "ep_dist_dir": dist_dir,
+            "ep_stem": "ep_test",
+            "produced_video": None,
+            "produced_has_audio": False,
+            "temp_intermediates": [],
+        }
+        build_video._handle_profile_export(args, parser, ctx)
+    assert captured_profile_call["audio_path"] == str(voice)
+    assert captured_profile_call["music_path"] == str(music)
+    assert Path(captured_profile_call["timeline_path"]) == tl_path
+    assert captured_profile_call["standard"] == "ebu"
+
+    # 2. export_for_profile mixes voice + music + SFX with tension ducking and propagates --standard ebu/atsc LUFS
+    fake_media = ({"input_color_space": "bt709", "input_color_range": "tv"}, False, True)
+    for std_name, expected_lufs in (("ebu", -23.0), ("atsc", -24.0)):
+        align_targets: list[float] = []
+        dyn_calls: list[dict] = []
+        encode_cmds: list[list[str]] = []
+        fake_ln = {
+            "input_i": str(expected_lufs), "input_tp": "-2.0",
+            "input_lra": "6.0", "input_thresh": "-33.0", "target_offset": "0.1",
+        }
+
+        def _fake_pass1(*_a, _targets=align_targets, _ln=fake_ln, **kw):
+            _targets.append(float(kw["target_lufs"]))
+            return _ln
+
+        def _fake_run(cmd, _cmds=encode_cmds, **_kw):
+            _cmds.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with monkeypatch.context() as mp:
+            mp.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
+            mp.setattr(audio_master, "_probe_export_input_media", lambda *_a, **_kw: fake_media)
+            mp.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 5.0)
+            mp.setattr(audio_master, "probe_video_stream_duration", lambda *_a, **_kw: 5.0)
+            mp.setattr(audio_master, "_measure_loudnorm_pass1", _fake_pass1)
+            mp.setattr(
+                audio_master,
+                "probe_voice_alignment_gain_db",
+                lambda *_a, _targets=align_targets, **kw: _targets.append(float(kw["target_lufs"])) or 0.0,
+            )
+            orig_dyn = audio_master.build_dynamic_ducked_mix_cmd
+            mp.setattr(
+                audio_master,
+                "build_dynamic_ducked_mix_cmd",
+                lambda *a, _calls=dyn_calls, **kw: _calls.append(dict(kw)) or orig_dyn(*a, **kw),
+            )
+            mp.setattr(audio_master, "run_subprocess", _fake_run)
+            audio_master.export_for_profile(
+                vid,
+                out_mp4,
+                "facebook-1080p60",
+                audio_path=voice,
+                music_path=music,
+                timeline_path=tl_path,
+                standard=std_name,
+                tts_mastering=True,
+                video_duration=5.0,
+            )
+        assert dyn_calls and dyn_calls[0]["tts_mastering"] is True and len(dyn_calls[0]["sounds"]) == 1
+        assert align_targets and all(abs(v - expected_lufs) < 1e-6 for v in align_targets)
+        assert any(f"loudnorm=I={expected_lufs:.1f}:" in " ".join(c) for c in encode_cmds)
+
+    # 3. Default dubbing_stems fallback when --stems-dir is omitted in _bv_assemble_full_episode_render
+    finalize_stems_dirs: list[str | None] = []
+    with monkeypatch.context() as mp:
+        mp.setattr(build_video, "concat_chapters_crossfade", lambda *_a, **_kw: None)
+        mp.setattr(build_video, "build_master_sfx_timeline", lambda **_kw: ({"sounds": []}, tl_path))
+        mp.setattr(
+            build_video.audio_master,
+            "finalize_master",
+            lambda *_a, **kw: finalize_stems_dirs.append(kw.get("export_stems_dir")) or (dist_dir / "ep_master.mp4"),
+        )
+        asm_args = argparse.Namespace(
+            mezzanine_codec="ffv1", episode="iraq-digital-govt", voice=str(voice), profile=None,
+            keep_intermediates=False, export_stems=True, stems_dir=None, timeline=None, music=None,
+            standard="youtube", codec="hevc", voice_pcm=False, tts_mastering=False, two_pass=False, out=None,
+        )
+        asm_ctx = {
+            "ep_build_dir": build_dir,
+            "ep_dist_dir": dist_dir,
+            "ep_stem": "ep_test",
+            "ep_chapters": [(1, "ch1.py", "Ch1", "T1")],
+            "produced_video": None,
+            "produced_has_audio": False,
+            "temp_intermediates": [],
+        }
+        build_video._bv_assemble_full_episode_render(asm_args, asm_ctx, "master", [vid])
+    assert finalize_stems_dirs == [str(dist_dir / "dubbing_stems")]
+
+    # 4. Post-encode A/V parity enforcement on both single-pass and two-pass export_for_profile
+    for use_two_pass in (False, True):
+        parity_out = tmp_path / f"parity_{int(use_two_pass)}.mp4"
+
+        def _fake_parity_run(cmd, _out=parity_out, **_kw):
+            if str(_out) in [str(x) for x in cmd]:
+                _out.write_bytes(b"mp4")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with monkeypatch.context() as mp:
+            mp.setattr(audio_master, "_probe_export_input_media", lambda *_a, **_kw: fake_media)
+            mp.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 5.0)
+            mp.setattr(audio_master, "probe_video_stream_duration", lambda *_a, **_kw: 5.0)
+            mp.setattr(audio_master, "run_subprocess", _fake_parity_run)
+            mp.setattr(
+                audio_master,
+                "probe_media",
+                lambda p, _out=parity_out, **_kw: (
+                    {"video": {"duration": "5.0", "r_frame_rate": "60/1"}, "audio": {"duration": "6.0"}}
+                    if Path(p) == _out
+                    else {"video": {"duration": "5.0", "r_frame_rate": "60/1"}}
+                ),
+            )
+            with pytest.raises(RuntimeError, match="Post-encode audio-video duration drift"):
+                audio_master.export_for_profile(
+                    vid,
+                    parity_out,
+                    "facebook-1080p60",
+                    audio_path=voice,
+                    apply_loudnorm=False,
+                    two_pass=use_two_pass,
+                    tolerance_frames=6,
+                    auto_discover_timeline=False,
+                )
+
+
+def test_sfx_timeline_explicit_duration_and_no_inflation(tmp_path: Path, monkeypatch):
+    """export_sfx_timeline emits positive duration and build_master_sfx_timeline avoids duration inflation."""
+    # 1. SyncedChapterScene.export_sfx_timeline emits positive local duration and omits it for bare __new__ scenes
+    if importlib.util.find_spec("numpy") is not None and importlib.util.find_spec("manim") is not None:
+        from components import sync as sync_mod
+
+        bare = sync_mod.SyncedChapterScene.__new__(sync_mod.SyncedChapterScene)
+        bare_payload, _ = bare.export_sfx_timeline(tmp_path / "bare.timeline.json")
+        assert "duration" not in bare_payload
+
+        ch_scene = sync_mod.SyncedChapterScene.__new__(sync_mod.SyncedChapterScene)
+        ch_scene.t0 = 300.0
+        ch_scene.audio_duration = 120.0
+        ch_scene.is_last_chapter = False
+        ch_scene.xfade_dur = 0.45
+        ch_scene._sfx_events = [
+            {"t": 310.0, "local_t": 10.0, "global_t": 310.0, "is_global": True, "file": "a.wav", "preset": "sub_drop"}
+        ]
+        ch_payload, _ = ch_scene.export_sfx_timeline(tmp_path / "ch.timeline.json")
+        assert ch_payload["duration"] == pytest.approx(120.45, abs=1e-4)
+
+    # 2. Multi-chapter global-timestamp timelines without chapter_videos stay within real episode runtime
+    sfx_wav = tmp_path / "sub_drop.wav"
+    sfx_wav.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+    fake_chapters = [
+        (1, "ch01.py", "Ch1", "T1"),
+        (2, "ch02.py", "Ch2", "T2"),
+        (3, "ch03.py", "Ch3", "T3"),
+    ]
+    monkeypatch.setattr(
+        build_video,
+        "_bv_resolve_episode_chapters",
+        lambda *_a, **_kw: (tmp_path, tmp_path, "ep_test", fake_chapters),
+    )
+
+    # Case A: explicit duration field
+    bdir_a = tmp_path / "case_a"
+    bdir_a.mkdir()
+    for ch_n, t0, dur, lt in ((1, 0.0, 100.45, 50.0), (2, 100.0, 120.45, 60.0), (3, 220.0, 80.0, 40.0)):
+        ev_a = {
+            "t": t0 + lt, "local_t": lt, "global_t": t0 + lt,
+            "is_global": True, "file": str(sfx_wav), "preset": "tension_riser",
+        }
+        (bdir_a / f"sfx-ch{ch_n:02d}.timeline.json").write_text(
+            json.dumps({
+                "t0": t0,
+                "duration": dur,
+                "timestamp_mode": "global",
+                "global_timestamps": True,
+                "sounds": [ev_a],
+            }),
+            encoding="utf-8",
+        )
+    merged_a, _ = build_video.build_master_sfx_timeline(
+        chapter_videos=None, build_dir=bdir_a, out_path=bdir_a / "sfx.timeline.json"
+    )
+    assert merged_a["total_duration"] == pytest.approx(300.0, abs=0.05)
+    assert all(float(ev["t"]) <= 300.0 for ev in merged_a["sounds"])
+    duck_expr = audio_master.build_tension_ducking_filter(merged_a["sounds"], base_db=-24.0)
+    assert "between(t," in duck_expr
+    for win_t in re.findall(r"between\(t,([\d.]+),([\d.]+)\)", duck_expr):
+        assert float(win_t[0]) <= 300.0 and float(win_t[1]) <= 305.0
+
+    # Case B: no duration in timeline JSON, resolved from alignment-manifest.json
+    bdir_b = tmp_path / "case_b"
+    bdir_b.mkdir()
+    ch03_words = [{"word": "a", "start": 220.0, "end": 221.0}, {"word": "b", "start": 299.0, "end": 300.0}]
+    (bdir_b / "alignment-manifest.json").write_text(
+        json.dumps({
+            "chapter_timings": {
+                "ch01": {"t0": 0.0, "audio_duration": 100.0, "compensated_duration": 100.45},
+                "ch02": {"t0": 100.0, "audio_duration": 120.0, "compensated_duration": 120.45},
+            },
+            "chapters": {"ch03": {"words": ch03_words}},
+        }),
+        encoding="utf-8",
+    )
+    for ch_n, t0, lt in ((1, 0.0, 50.0), (2, 100.0, 60.0), (3, 220.0, 40.0)):
+        (bdir_b / f"sfx-ch{ch_n:02d}.timeline.json").write_text(
+            json.dumps({
+                "t0": t0,
+                "timestamp_mode": "global",
+                "global_timestamps": True,
+                "sounds": [{"t": t0 + lt, "is_global": True, "file": str(sfx_wav), "preset": "sub_drop"}],
+            }),
+            encoding="utf-8",
+        )
+    merged_b, _ = build_video.build_master_sfx_timeline(
+        chapter_videos=None, build_dir=bdir_b, out_path=bdir_b / "sfx.timeline.json"
+    )
+    assert merged_b["total_duration"] == pytest.approx(300.0, abs=0.05)
+
+    # Case C: no duration or manifest -> local_t / (t - t0) fallback + 10s floor & 45s JSON error fallback
+    bdir_c = tmp_path / "case_c"
+    bdir_c.mkdir()
+    (bdir_c / "sfx-ch01.timeline.json").write_text(
+        json.dumps({"t0": 0.0, "sounds": [{"t": 2.0, "file": str(sfx_wav), "preset": "sub_drop"}]}),
+        encoding="utf-8",
+    )
+    (bdir_c / "sfx-ch02.timeline.json").write_text(
+        json.dumps({
+            "t0": 500.0,
+            "timestamp_mode": "global",
+            "global_timestamps": True,
+            "sounds": [{"t": 525.0, "is_global": True, "file": str(sfx_wav), "preset": "sub_drop"}],
+        }),
+        encoding="utf-8",
+    )
+    (bdir_c / "sfx-ch03.timeline.json").write_text("{malformed json", encoding="utf-8")
+    merged_c, _ = build_video.build_master_sfx_timeline(
+        chapter_videos=None, build_dir=bdir_c, out_path=bdir_c / "sfx.timeline.json"
+    )
+    # ch01 -> max(10.0, 2+2)=10.0; ch02 -> max(10.0, 25+2)=27.0; ch03 -> 45.0; xfade=0.45*2=0.9 -> 81.1
+    assert merged_c["total_duration"] == pytest.approx(81.1, abs=0.05)
+
 
 
 

@@ -3442,12 +3442,17 @@ def _am_run_tension_ducking_premix(
     voice_pcm_flag: bool,
     tts_mastering_flag: bool,
     timeout: float,
+    duration: float | None = None,
+    tension_ducking: bool = True,
+    use_soxr: bool | None = None,
 ) -> Path:
     probed_durs = [
         d for p in (video_path, eff_voice)
         for d in (_probe_audio_duration_safe(Path(p)),)
         if d is not None and math.isfinite(d) and d > 0.0
     ]
+    if duration is not None and math.isfinite(float(duration)) and float(duration) > 0.0:
+        probed_durs.append(float(duration))
     if not probed_durs:
         raise RuntimeError(f"Could not probe duration for video {video_path} or voice {eff_voice}")
     tmp_dir = Path(out_path).parent
@@ -3459,15 +3464,23 @@ def _am_run_tension_ducking_premix(
     try:
         voice_align_db = probe_voice_alignment_gain_db(
             eff_voice, target_lufs=float(LOUDNESS_TARGETS[standard]["lufs"]),
+            use_soxr=use_soxr,
             tts_mastering=tts_mastering_flag, voice_pcm=voice_pcm_flag,
             base_dir=eff_voice_base_dir, timeout=timeout,
         )
-        mix_cmd = build_dynamic_ducked_mix_cmd(
-            eff_voice, tmp_ducked_wav, duration=max(probed_durs),
-            music_path=music_path, sounds=sounds, music_db=music_db,
-            voice_align_db=voice_align_db, base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
-            voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
-        )
+        if tension_ducking:
+            mix_cmd = build_dynamic_ducked_mix_cmd(
+                eff_voice, tmp_ducked_wav, duration=max(probed_durs),
+                music_path=music_path, sounds=sounds, music_db=music_db,
+                voice_align_db=voice_align_db, base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
+                use_soxr=use_soxr, voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
+            )
+        else:
+            mix_cmd = build_mix_cmd(
+                eff_voice, sounds, music_path, music_db, max(probed_durs), tmp_ducked_wav,
+                base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
+                use_soxr=use_soxr, tts_mastering=tts_mastering_flag, voice_align_db=voice_align_db,
+            )
         with ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
             run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     except Exception:
@@ -5226,12 +5239,15 @@ def build_export_profile_cmd(
     passlogfile: str | Path | None = None, has_audio: bool = True, video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None, audio_duration: float | None = None,
     require_measured_loudnorm: bool = False, pre_loudnorm_gain_db: float = 0.0,
+    standard: str | None = None,
 ) -> list[str]:
     """Construct the canonical FFmpeg command for a 16:9 SDR ITU-R BT.709 export profile
     (`youtube-8k60` or `facebook-1080p60`)."""
     _am_validate_two_pass_args(pass_num, passlogfile, crf=crf, check_crf=True)
     if video_duration is not None:
         _am_validate_positive_float(video_duration, "video_duration")
+    if standard is not None and standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard: {standard}")
     spec = get_export_profile(profile_name)
     v_path = _validate_safe_path(video_path, label="video_path")
     o_path = Path(os.devnull) if pass_num == 1 else _validate_safe_path(out_path, label="out_path")
@@ -5257,8 +5273,10 @@ def build_export_profile_cmd(
     if not has_audio and a_path is None:
         return cmd + ["-an", *_build_mp4_muxer_flags(has_audio=False), safe_o]
 
+    eff_lufs = float(LOUDNESS_TARGETS[standard]["lufs"]) if standard is not None else float(spec["loudness_lufs"])
+    eff_tp_val = float(LOUDNESS_TARGETS[standard]["tp"]) if standard is not None else float(spec["true_peak_dbtp"])
     af_chain, shortest_flags = _build_export_audio_filter(
-        apply_loudnorm=apply_loudnorm, lufs=float(spec["loudness_lufs"]), tp=float(spec["true_peak_dbtp"]),
+        apply_loudnorm=apply_loudnorm, lufs=eff_lufs, tp=eff_tp_val,
         use_soxr=use_soxr, measured_loudnorm=measured_loudnorm, loudnorm_pad_duration_s=loudnorm_pad_duration_s,
         audio_duration=audio_duration, video_duration=video_duration, aac_headroom=_profile_uses_aac_headroom(spec),
         require_measured_loudnorm=require_measured_loudnorm, pre_loudnorm_gain_db=pre_loudnorm_gain_db,
@@ -5357,6 +5375,7 @@ def build_export_profile_two_pass_cmds(
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
     pre_loudnorm_gain_db: float = 0.0,
+    standard: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
     shared_kw = dict(
@@ -5375,7 +5394,8 @@ def build_export_profile_two_pass_cmds(
         audio_path=audio_path, apply_loudnorm=apply_loudnorm, use_soxr=use_soxr,
         measured_loudnorm=measured_loudnorm, pass_num=2, has_audio=has_audio,
         video_duration=video_duration, loudnorm_pad_duration_s=loudnorm_pad_duration_s,
-        audio_duration=audio_duration, pre_loudnorm_gain_db=pre_loudnorm_gain_db, **shared_kw,
+        audio_duration=audio_duration, pre_loudnorm_gain_db=pre_loudnorm_gain_db,
+        standard=standard, **shared_kw,
     )
     return pass1_cmd, pass2_cmd
 
@@ -5439,6 +5459,7 @@ def _am_probe_export_durations_and_loudnorm(
     probe_timeout: float,
     timeout: float,
     use_soxr: bool | None = None,
+    target_lufs: float | None = None,
 ) -> tuple[float | None, float | None, float | None, bool, Mapping[str, object] | None, float]:
     eff_video_dur = video_duration
     if eff_video_dur is None:
@@ -5453,6 +5474,7 @@ def _am_probe_export_durations_and_loudnorm(
         audio_src_p = Path(eff_audio_path) if eff_audio_path is not None else video_path
         eff_audio_dur = _probe_audio_duration_safe(audio_src_p, timeout=probe_timeout) or eff_video_dur
 
+    eff_target_lufs = float(spec["loudness_lufs"]) if target_lufs is None else float(target_lufs)
     short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if (eff_audio_dur is not None and eff_audio_dur < MIN_LOUDNORM_DURATION_S) else None
     pre_loudnorm_gain_db = 0.0
     if has_audio and eff_apply_loudnorm and eff_measured is None:
@@ -5460,7 +5482,7 @@ def _am_probe_export_durations_and_loudnorm(
         try:
             probed_gain = probe_voice_alignment_gain_db(
                 audio_src,
-                target_lufs=float(spec["loudness_lufs"]),
+                target_lufs=eff_target_lufs,
                 use_soxr=use_soxr,
                 pad_duration_s=short_pad_s,
                 timeout=timeout,
@@ -5474,7 +5496,7 @@ def _am_probe_export_durations_and_loudnorm(
             for pad_try in pad_candidates:
                 short_pad_s = pad_try
                 pass1_kw: dict[str, object] = dict(
-                    target_lufs=float(spec["loudness_lufs"]),
+                    target_lufs=eff_target_lufs,
                     true_peak_dbtp=eff_tp,
                     pad_duration_s=short_pad_s,
                     use_soxr=use_soxr,
@@ -5499,6 +5521,13 @@ def export_for_profile(
     profile_name: str,
     *,
     audio_path: str | Path | None = None,
+    music_path: str | Path | None = None,
+    timeline_path: str | Path | None = None,
+    music_db: float | None = None,
+    standard: str | None = None,
+    tension_ducking: bool = True,
+    auto_discover_timeline: bool = True,
+    tolerance_frames: int = 14,
     preset: str | None = None,
     crf: int | float | None = None,
     apply_loudnorm: bool = True,
@@ -5512,35 +5541,90 @@ def export_for_profile(
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
     """Export a video using a canonical main 16:9 SDR ITU-R BT.709 profile."""
+    tolerance_frames = _validate_tolerance_frames(tolerance_frames)
     _am_validate_two_pass_args(two_pass=bool(two_pass), crf=crf, check_crf=True)
     spec = get_export_profile(profile_name)
+    eff_standard = str(standard) if standard is not None else str(spec.get("loudness_standard") or "youtube")
+    if eff_standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard: {eff_standard}")
     _validate_profile_ffmpeg_capabilities(spec, probe_timeout=probe_timeout)
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
     out_file = _validate_safe_path(out_path, label="out_path").resolve()
     if audio_path is not None:
         audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
+    if music_path is not None:
+        music_path = _validate_safe_path(music_path, label="music_path").resolve()
+    if timeline_path is not None:
+        timeline_path = _validate_safe_path(timeline_path, label="timeline_path").resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
     color_kw, in_interlaced, has_audio = _probe_export_input_media(video_path, audio_path=audio_path, probe_timeout=probe_timeout)
-    aac_headroom = _profile_uses_aac_headroom(spec)
-    eff_tp = _effective_true_peak_dbtp(float(spec["true_peak_dbtp"]), aac_headroom=aac_headroom)
-    tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
-    eff_audio_path, eff_apply_loudnorm, eff_measured = audio_path, bool(apply_loudnorm), measured_loudnorm
+    src_video_info: Mapping[str, object] | None = None
     try:
+        src_probe = probe_media(video_path, timeout=probe_timeout)
+        if isinstance(src_probe.get("video"), Mapping):
+            src_video_info = src_probe["video"]
+    except Exception:
+        src_video_info = None
+
+    aac_headroom = _profile_uses_aac_headroom(spec)
+    target_lufs = float(LOUDNESS_TARGETS[eff_standard]["lufs"]) if standard is not None else float(spec["loudness_lufs"])
+    target_tp = float(LOUDNESS_TARGETS[eff_standard]["tp"]) if standard is not None else float(spec["true_peak_dbtp"])
+    eff_tp = _effective_true_peak_dbtp(target_tp, aac_headroom=aac_headroom)
+    tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
+    tmp_mix_wav: Path | None = None
+    eff_audio_path, eff_apply_loudnorm, eff_measured = audio_path, bool(apply_loudnorm), measured_loudnorm
+    eff_voice_pcm = bool(voice_pcm)
+    try:
+        eff_timeline = timeline_path
+        if eff_audio_path is not None and eff_timeline is None and auto_discover_timeline:
+            eff_timeline = discover_sfx_timeline()
+        sounds = _load_timeline_sounds(eff_timeline) if eff_audio_path is not None else []
+        needs_mix = eff_audio_path is not None and (music_path is not None or bool(sounds))
+
         if has_audio:
-            if tts_mastering:
+            if needs_mix:
+                if _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
+                    tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
+                    eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
+                    eff_voice_pcm = False
+                eff_music_db, _, _ = resolve_music_headroom_db(
+                    requested_music_db=float(music_db) if music_db is not None else None,
+                    has_sfx=(music_path is not None and bool(sounds)),
+                    tension_events=sounds if music_path is not None else None,
+                    wcag_headroom_db=WCAG_BG_HEADROOM_DB,
+                )
+                tmp_mix_wav = _am_run_tension_ducking_premix(
+                    video_path,
+                    eff_audio_path,
+                    out_file,
+                    music_path=music_path,
+                    sounds=sounds,
+                    music_db=eff_music_db,
+                    standard=eff_standard,
+                    base_dir=None,
+                    eff_voice_base_dir=None,
+                    voice_pcm_flag=eff_voice_pcm,
+                    tts_mastering_flag=bool(tts_mastering),
+                    timeout=timeout,
+                    duration=video_duration,
+                    tension_ducking=bool(tension_ducking),
+                    use_soxr=use_soxr,
+                )
+                eff_audio_path = tmp_mix_wav
+            elif tts_mastering:
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
                 tts_src = Path(eff_audio_path) if eff_audio_path is not None else video_path
                 master_gemini_tts_wav(
                     tts_src, mastered_wav, profile_name=str(spec["name"]),
-                    standard=str(spec.get("loudness_standard") or "youtube"),
+                    standard=eff_standard,
                     output_format="wav", use_soxr=use_soxr,
-                    voice_pcm=bool(voice_pcm) if eff_audio_path is not None else False,
+                    voice_pcm=eff_voice_pcm if eff_audio_path is not None else False,
                     aac_headroom=aac_headroom, timeout=timeout,
                 )
                 eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
-            elif eff_audio_path is not None and _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=voice_pcm):
+            elif eff_audio_path is not None and _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=eff_voice_pcm):
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
 
@@ -5548,15 +5632,17 @@ def export_for_profile(
             video_path, Path(eff_audio_path) if eff_audio_path is not None else None,
             has_audio=has_audio, video_duration=video_duration, eff_apply_loudnorm=eff_apply_loudnorm,
             eff_measured=eff_measured, spec=spec, eff_tp=eff_tp, probe_timeout=probe_timeout, timeout=timeout,
-            use_soxr=use_soxr,
+            use_soxr=use_soxr, target_lufs=target_lufs,
         )
-        cmd_kwargs = dict(
+        cmd_kwargs: dict[str, object] = dict(
             audio_path=eff_audio_path, preset=preset, input_interlaced=in_interlaced,
             apply_loudnorm=eff_apply_loudnorm, use_soxr=use_soxr, measured_loudnorm=eff_measured,
             has_audio=has_audio, video_duration=eff_video_dur,
             loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
             audio_duration=eff_audio_dur, **color_kw,
         )
+        if standard is not None:
+            cmd_kwargs["standard"] = eff_standard
         if abs(pre_loudnorm_gain_db) >= 0.005:
             cmd_kwargs["pre_loudnorm_gain_db"] = pre_loudnorm_gain_db
         if two_pass:
@@ -5569,8 +5655,16 @@ def export_for_profile(
             cmd = build_export_profile_cmd(video_path, out_file, profile_name, crf=crf, **cmd_kwargs)
             run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     finally:
+        if tmp_mix_wav is not None:
+            tmp_mix_wav.unlink(missing_ok=True)
         if tmp_tts_dir is not None:
             tmp_tts_dir.cleanup()
+    _verify_post_encode_av_parity(
+        out_file,
+        tolerance_frames=tolerance_frames,
+        src_video_info=src_video_info,
+        profile=str(spec["name"]),
+    )
     return out_file
 
 
