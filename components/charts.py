@@ -16,10 +16,12 @@ import numpy as np
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     OUT,
     RIGHT,
     UP,
     AnnularSector,
+    Arrow,
     Circle,
     Group,
     Line,
@@ -43,7 +45,16 @@ from components.layout import (
     divider,
     fit as _fit_mob,
 )
-from components.three_d import _apply_level_tilt, _faceted_prism, _shade_hex_tone, block_3d, cylinder_3d, radial_gauge_3d
+from components.three_d import (
+    _apply_level_tilt,
+    _faceted_prism,
+    _shade_hex_tone,
+    block_3d,
+    cylinder_3d,
+    plinth_3d,
+    radial_gauge_3d,
+    tower_3d,
+)
 from components.tokens import (
     C,
     EASE,
@@ -967,7 +978,7 @@ def fixed_slot_timeline_rtl(
     eff_w = min(float(width), float(SAFE_CONTENT_WIDTH))
     slot_w = eff_w / float(n)
     xs = [eff_w / 2.0 - (i + 0.5) * slot_w for i in range(n)]
-    col_max_w = max(1.2, slot_w - (0.24 if show_dividers else 0.16))
+    col_max_w = max(1.2, slot_w - (0.52 if show_dividers else 0.16))
 
     for col, x in zip(cols, xs):
         if float(col.width) > col_max_w + 1e-4:
@@ -986,7 +997,7 @@ def fixed_slot_timeline_rtl(
         for i in range(n - 1):
             mx = 0.5 * (xs[i] + xs[i + 1])
             d_col = divider_color[i] if isinstance(divider_color, (list, tuple)) else divider_color
-            divs.add(divider(color=d_col, height=dh, orientation="v", stroke_width=1.4, opacity=0.45).move_to([mx, mid_y, 0.0]))
+            divs.add(divider(color=d_col, height=dh, orientation="v", stroke_width=1.4, opacity=0.85).move_to([mx, mid_y, 0.0]))
     cols_grp = Group(*cols, *divs.submobjects) if len(divs) else Group(*cols)
 
     safe_rail = _ui_color(rail_color, bg)
@@ -1098,6 +1109,139 @@ def aligned_meter_table_rtl(
     return table
 
 
+def towers_3d_rtl(
+    items,
+    *,
+    max_value: float | None = None,
+    max_height: float = 2.48,
+    min_height: float = 0.24,
+    tower_width: float = 0.68,
+    tower_depth: float = 0.38,
+    buff: float = 0.38,
+    plinth_color: str = C.GOLD,
+    plinth_width: float | None = None,
+    plinth_height: float = 0.14,
+    plinth_depth: float = 0.44,
+    tilt_deg=(16, 0),
+    label_size: int = 38,
+    label_scale: float = 0.80,
+    label_weight: str = "Regular",
+    label_max_width: float | None = None,
+    label_is_arabic: bool = False,
+    show_trend_arrow: bool = False,
+    trend_color: str | None = None,
+    bg: str = C.BG,
+) -> VGroup:
+    """Shared RTL 3D tower progression builder arranging towers right-to-left (`arrange(LEFT, ...)`).
+
+    - `items[0]` is placed rightmost and `items[-1]` leftmost for natural Arabic RTL reading order.
+    - Heights scale strictly proportionally to numeric values against `max_value` (with `min_height` floor).
+    - Optional RTL trend arrow runs right-to-left from `items[0]` to `items[-1]`.
+    """
+    specs = list(items)
+    if not specs:
+        raise ValueError("towers_3d_rtl requires at least one tower item")
+    parsed = []
+    for idx, sp in enumerate(specs):
+        if isinstance(sp, dict):
+            val = float(sp["value"])
+            lbl = str(sp.get("label", ""))
+            col = str(sp.get("color", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]))
+            lcol = str(sp.get("label_color", col))
+            tw = float(sp.get("width", tower_width))
+            fop = float(sp.get("fill_opacity", 0.94))
+            lsc = float(sp.get("label_scale", label_scale))
+            lsize = int(sp.get("label_size", label_size))
+        else:
+            val = float(sp[0])
+            lbl = str(sp[1])
+            col = str(sp[2])
+            lcol = str(sp[3]) if len(sp) > 3 and sp[3] is not None else col
+            tw = float(sp[4]) if len(sp) > 4 and sp[4] is not None else float(tower_width)
+            fop = float(sp[5]) if len(sp) > 5 and sp[5] is not None else 0.94
+            lsc = float(label_scale)
+            lsize = int(label_size)
+        parsed.append((val, lbl, col, lcol, tw, fop, lsc, lsize))
+
+    scale_max = float(max_value) if max_value is not None else max((p[0] for p in parsed), default=1.0)
+    scale_max = max(scale_max, 1e-6)
+    tower_mobs = []
+    for val, _lbl, col, _lcol, tw, fop, _lsc, _lsize in parsed:
+        ratio = max(0.0, val / scale_max)
+        h = max(float(min_height), float(max_height) * ratio)
+        tower_mobs.append(
+            tower_3d(
+                height=h,
+                width=tw,
+                depth=float(tower_depth),
+                color=_ui_color(col, bg),
+                fill_opacity=fop,
+                tilt_deg=tilt_deg,
+                bg=bg,
+            )
+        )
+    towers = VGroup(*tower_mobs).arrange(LEFT, buff=float(buff), aligned_edge=DOWN)
+    eff_plinth_w = float(plinth_width) if plinth_width is not None else max(2.80, float(towers.width) + 0.56)
+    safe_plinth_col = _ui_color(plinth_color, bg)
+    plinth = plinth_3d(
+        width=eff_plinth_w,
+        color=safe_plinth_col,
+        height=float(plinth_height),
+        depth=float(plinth_depth),
+        fill_opacity=0.86,
+        tilt_deg=tilt_deg,
+        bg=bg,
+    ).next_to(towers, DOWN, buff=0.04)
+
+    label_mobs = []
+    for t_mob, (_val, lbl, _col, lcol, tw, _fop, lsc, lsize) in zip(tower_mobs, parsed):
+        if not lbl:
+            continue
+        if label_is_arabic:
+            mw = float(label_max_width) if label_max_width is not None else max(1.30, tw + float(buff) * 0.72)
+            lm = fit_arabic_text(
+                lbl,
+                max_width=mw,
+                size=lsize,
+                color=_text_color(lcol, bg),
+                bg=bg,
+                max_lines=1,
+                aligned_edge=ORIGIN,
+                strict_single_line=True,
+                weight=label_weight,
+            )
+        else:
+            lm = bignum(lbl, size=lsize, color=_text_color(lcol, bg), bg=bg)
+            if abs(lsc - 1.0) > 1e-4:
+                scale_with_font_tracking(lm, lsc, base_font_size=lsize)
+        lm.next_to(t_mob, UP, buff=0.12)
+        label_mobs.append(lm)
+
+    parts = [plinth, towers, *label_mobs]
+    trend = None
+    if show_trend_arrow and len(tower_mobs) >= 2:
+        t_col = _ui_color(trend_color or plinth_color, bg)
+        start_anchor = label_mobs[0] if len(label_mobs) == len(tower_mobs) else tower_mobs[0]
+        end_anchor = label_mobs[-1] if len(label_mobs) == len(tower_mobs) else tower_mobs[-1]
+        trend = Arrow(
+            start_anchor.get_top() + UP * 0.34,
+            end_anchor.get_top() + UP * 0.38,
+            color=t_col,
+            buff=0.04,
+            stroke_width=2.8,
+            max_tip_length_to_length_ratio=0.14,
+        )
+        parts.append(trend)
+
+    stage = VGroup(*parts)
+    stage.towers = towers
+    stage.plinth = plinth
+    stage.base_plinth = plinth
+    stage.labels = VGroup(*label_mobs)
+    stage.trend = trend
+    return stage
+
+
 __all__ = [
     "radial_gauge_3d",
     "rtl_bar_track",
@@ -1105,6 +1249,7 @@ __all__ = [
     "timeline_nodes_rtl",
     "fixed_slot_timeline_rtl",
     "aligned_meter_table_rtl",
+    "towers_3d_rtl",
     "bar_chart_rtl",
     "gauge_rtl",
     "speedometer_gauge",

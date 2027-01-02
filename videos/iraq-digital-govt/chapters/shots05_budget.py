@@ -48,7 +48,7 @@ from components.layout import (
     takeaway_strip,
 )
 from components.shot_helpers import attach_fg_flow_packets, attach_fg_updater
-from components.three_d import plinth_3d, radial_gauge_3d, tower_3d
+from components.three_d import radial_gauge_3d
 from components.tokens import C, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL
 
@@ -84,32 +84,46 @@ def ch05_attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, ph
 
 def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int, profit_tax_low_m: int):
     """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
-    + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
-    from manim import DOWN, NORMAL, RIGHT, UP, VGroup
+    in RTL order + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
+    from manim import DOWN, NORMAL, VGroup
+    from components.charts import towers_3d_rtl
     from components.layout import divider, scaled_ar_label
-    from components.three_d import plinth_3d, tower_3d
     from components.tokens import ui_color
     from components.badges import CORAL, SKY
 
     gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
     customs_m = int(customs_usd_floor_b * 1000)
 
-    # Concrete 3D proportional fiscal towers on RIGHT
-    t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95)
-    t_saving = tower_3d(height=0.38, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94)
-    t_tax = tower_3d(height=0.26, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94)
-    towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-    plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=None).next_to(towers, DOWN, buff=0.04)
-
-    n_tax = shot_bignum(f"{profit_tax_low_m}M", size=38, color=C.SKY_TINT).scale(0.78).next_to(t_tax, UP, buff=0.08)
-    n_sav = shot_bignum(f"{savings_m}M", size=38, color=C.TEAL_LIGHT).scale(0.78).next_to(t_saving, UP, buff=0.08)
-    n_cus = shot_bignum(f"{customs_usd_floor_b:.1f}B", size=38, color=C.GOLD_LIGHT).scale(0.80).next_to(t_customs, UP, buff=0.08)
+    # Concrete 3D proportional fiscal towers in RTL order (1.8B right -> 150M center -> 84M left)
+    tower_grp = towers_3d_rtl(
+        [
+            {"value": float(customs_m), "label": f"{customs_usd_floor_b:.1f} مليار", "color": gold_c, "label_color": C.GOLD_LIGHT, "width": 0.82, "fill_opacity": 0.95},
+            {"value": float(savings_m), "label": f"{savings_m} مليون", "color": teal_c, "label_color": C.TEAL_LIGHT, "width": 0.66, "fill_opacity": 0.94},
+            {"value": float(profit_tax_low_m), "label": f"{profit_tax_low_m} مليون", "color": sky_c, "label_color": C.SKY_TINT, "width": 0.66, "fill_opacity": 0.94},
+        ],
+        max_value=float(customs_m),
+        max_height=2.64,
+        min_height=0.12,
+        tower_depth=0.38,
+        buff=0.88,
+        plinth_color=gold_c,
+        plinth_width=4.40,
+        tilt_deg=(16, 0),
+        label_size=SIZE.footnote,
+        label_weight="Regular",
+        label_max_width=1.55,
+        label_is_arabic=True,
+        bg=C.BG,
+    )
+    towers = tower_grp.towers
+    plinth = tower_grp.plinth
+    t_customs = towers[0]
     gap_badge = rtl_row(
         shot_bignum("21×", size=38, color=coral_c),
         scaled_ar_label("فجوة الكمارك", max_width=2.10, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL),
         buff=0.16,
     ).next_to(plinth, DOWN, buff=0.16)
-    tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
+    tower_stage = VGroup(tower_grp, gap_badge)
     tower_stage.towers = towers
     tower_stage.t_customs = t_customs
     tower_stage.plinth = plinth
@@ -122,7 +136,7 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
             ("ضريبة افتراضية", profit_tax_low_m, f"{profit_tax_low_m} مليون دولار", C.SKY_TINT),
         ],
         max_value=float(customs_m),
-        width=5.95,
+        width=5.20,
         bar_height=0.12,
         depth=0.08,
         row_buff=0.30,
@@ -131,7 +145,7 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
         value_weight="BOLD",
     )
     note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
-    sep = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
+    sep = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
     return tower_stage, sep, chart, note
 
 
@@ -189,7 +203,7 @@ class S31ExchangeRate1310(ShotScene):
         sec_title = ar_title("أساس الحساب", size=SIZE.card_title, color=C.TEAL_TINT, max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
         sec_line1 = _scaled_bullet_line("تحويل للدولار", TEAL, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
         sec_line2 = _scaled_bullet_line("مقياس موحّد", GOLD, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
-        sec_stack = rtl_stack(sec_title, divider(color=TEAL, width=4.3, opacity=0.5, stroke_width=1.6), sec_line1, sec_line2, buff=0.34, aligned_edge=RIGHT)
+        sec_stack = rtl_stack(sec_title, divider(color=TEAL, width=4.3, opacity=0.85, stroke_width=1.6), sec_line1, sec_line2, buff=0.34, aligned_edge=RIGHT)
         secondary = rtl_row(divider(color=TEAL, width=0.09, height=float(sec_stack.height), orientation="v", style="bar", opacity=0.95), sec_stack, buff=0.24, aligned_edge=UP)
 
         split = rtl_row(terminal, secondary, buff=0.38)
@@ -202,7 +216,7 @@ class S31ExchangeRate1310(ShotScene):
                 Indicate(terminal, color=GOLD, scale_factor=1.04, run_time=0.85),
                 Flash(live_ring.get_center(), color=TEAL, line_length=0.16, flash_radius=0.22, run_time=0.55),
             ),
-            fg_motion=fg_float_pulse(terminal, live_ring, amp=0.032, freq=1.3, base_opacity=0.55, pulse_amp=0.35, pulse_freq=3.0),
+            fg_motion=fg_float_pulse(terminal, live_ring, amp=0.032, freq=1.3, base_opacity=0.88, pulse_amp=0.10, pulse_freq=3.0),
         )
 
 
@@ -246,7 +260,7 @@ class S32OilShare(ShotScene):
         oil_block = _flow_metric("109", "تريليون · النفط", 0.88, GOLD)
         nonoil_block = _flow_metric(f"{round(NON_OIL_REVENUE_IQD_TRILLIONS)}", "تريليون · غير النفط", 0.12, TEAL)
 
-        breakdown = rtl_stack(sec_hdr, divider(color=GOLD, width=6.10, opacity=0.45, stroke_width=1.6), oil_block, nonoil_block, buff=0.28, aligned_edge=RIGHT)
+        breakdown = rtl_stack(sec_hdr, divider(color=GOLD, width=6.10, opacity=0.85, stroke_width=1.6), oil_block, nonoil_block, buff=0.28, aligned_edge=RIGHT)
         left_zone = rtl_row(divider(color=GOLD, width=0.08, height=float(breakdown.height), orientation="v", style="bar", opacity=0.95), breakdown, buff=0.26, aligned_edge=UP)
 
         split = split_columns(gauge_unit, left_zone, buff=0.56, align_y_target=oil_gauge.ring)
@@ -304,7 +318,7 @@ class S33NonOilTotal(ShotScene):
         top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.52)
         bridge_pkts = attach_fg_flow_packets(self, bridge_line, color=TEAL, count=3, radius=0.055, speed=0.62)
         top_console = VGroup(top_strip, bridge_pkts)
-        sep_rule = divider(color=TEAL, width=11.10, opacity=0.35, stroke_width=1.6)
+        sep_rule = divider(color=TEAL, width=11.10, opacity=0.85, stroke_width=1.6)
 
         non_oil_usd_millions = NON_OIL_REVENUE_USD_BILLIONS * 1000.0
         non_oil_pct = round((EPISODE_FACTS.impossible_tax_ceiling_millions / non_oil_usd_millions) * 100.0, 1)
@@ -334,7 +348,7 @@ class S33NonOilTotal(ShotScene):
                 ShowPassingFlash(bridge_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
                 LaggedStart(Indicate(primary_node, color=TEAL, scale_factor=1.05), Indicate(secondary_node, color=GOLD, scale_factor=1.05), lag_ratio=0.22, run_time=0.95),
             ),
-            fg_motion=fg_float_pulse(rate_badge, rate_box, amp=0.025, freq=1.5, base_opacity=0.82, pulse_amp=0.16, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(rate_badge, rate_box, amp=0.025, freq=1.5, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
         )
 
 
@@ -419,12 +433,12 @@ class S34CustomsAlone(ShotScene):
         hdr = grid.header_zone("الكمارك وحدها العتبة الأولى", accent=GOLD, title_size=SIZE.main_title)
 
         def _ship_container(w: float, h: float, col: str) -> VGroup:
-            body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.88, stroke_color=C.CREAM, stroke_width=1.8, stroke_opacity=0.65)
+            body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.92, stroke_color=C.CREAM, stroke_width=1.8, stroke_opacity=0.90)
             ribs = VGroup(*[Line(body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08, body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08, color=_SURFACE_DARK, stroke_width=2.2, stroke_opacity=0.45) for x in (-0.8, -0.4, 0.0, 0.4, 0.8)])
             return VGroup(body, ribs)
 
-        c_bot1 = _ship_container(1.82, 0.68, C.GOLD_WARM)
-        c_bot2 = _ship_container(1.82, 0.68, C.TEAL_DEEP).next_to(c_bot1, LEFT, buff=0.12)
+        c_bot1 = _ship_container(1.82, 0.68, C.GOLD)
+        c_bot2 = _ship_container(1.82, 0.68, C.TEAL).next_to(c_bot1, LEFT, buff=0.12)
         c_mid = _ship_container(1.82, 0.68, GOLD).next_to(c_bot1, UP, buff=0.06)
         c_lift = _ship_container(1.82, 0.68, TEAL).next_to(c_bot2, UP, buff=0.44)
         quay = Rectangle(width=4.05, height=0.14, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to(VGroup(c_bot1, c_bot2), DOWN, buff=0.04)
@@ -449,7 +463,7 @@ class S34CustomsAlone(ShotScene):
         usd_unit = ar_body_line("مليار دولار", size=26, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         usd_row = rtl_row(usd_pre, usd_num, usd_unit, buff=0.16)
 
-        metrics_stack = rtl_stack(iqd_row, divider(color=GOLD, width=5.8, opacity=0.45, stroke_width=1.6), usd_row, buff=0.34, aligned_edge=RIGHT)
+        metrics_stack = rtl_stack(iqd_row, divider(color=GOLD, width=5.8, opacity=0.85, stroke_width=1.6), usd_row, buff=0.34, aligned_edge=RIGHT)
         metrics_col = rtl_row(divider(color=GOLD, width=0.10, height=float(metrics_stack.height), orientation="v", style="bar", opacity=0.95), metrics_stack, buff=0.28, aligned_edge=UP)
 
         main_split = rtl_row(crane_scene, metrics_col, buff=0.44)
@@ -468,7 +482,7 @@ class S34CustomsAlone(ShotScene):
                 Wiggle(lifted_assembly, scale_value=1.05, rotation_angle=0.03, n_wiggles=2, run_time=0.95),
                 Indicate(metrics_col, color=GOLD, scale_factor=1.04, run_time=0.85),
             ),
-            fg_motion=fg_float_pulse(lifted_assembly, trolley, amp=0.055, freq=1.6, base_opacity=0.85, pulse_amp=0.14, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(lifted_assembly, trolley, amp=0.055, freq=1.6, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
         )
 
 
@@ -489,36 +503,53 @@ class S35FarFromSecond(ShotScene):
         hdr = grid.header_zone("الفجوة عن عتبة الكمارك", accent=GOLD, title_size=SIZE.main_title)
         gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
 
-        t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, 0))
-        t_saving = tower_3d(height=0.42, width=0.66, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, 0))
-        t_tax = tower_3d(height=0.28, width=0.66, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, 0))
-        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=1.22, aligned_edge=DOWN)
-        plinth = plinth_3d(width=4.68, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, 0)).next_to(towers, DOWN, buff=0.04)
+        from components.charts import towers_3d_rtl
 
-        n_tax = scaled_ar_label(f"{EPISODE_FACTS.profit_tax_low_millions} مليون", max_width=1.63, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
-        n_sav = scaled_ar_label(f"{EPISODE_FACTS.reported_savings_millions} مليون", max_width=1.63, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
-        n_cus = scaled_ar_label(f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار", max_width=1.63, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
+        customs_m = int(EPISODE_FACTS.customs_revenue_usd_floor_billions * 1000)
+        tower_grp = towers_3d_rtl(
+            [
+                {"value": float(customs_m), "label": f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار", "color": gold_c, "label_color": C.GOLD_LIGHT, "width": 0.82, "fill_opacity": 0.95},
+                {"value": float(EPISODE_FACTS.reported_savings_millions), "label": f"{EPISODE_FACTS.reported_savings_millions} مليون", "color": teal_c, "label_color": C.TEAL_LIGHT, "width": 0.66, "fill_opacity": 0.94},
+                {"value": float(EPISODE_FACTS.profit_tax_low_millions), "label": f"{EPISODE_FACTS.profit_tax_low_millions} مليون", "color": sky_c, "label_color": C.SKY_TINT, "width": 0.66, "fill_opacity": 0.94},
+            ],
+            max_value=float(customs_m),
+            max_height=2.64,
+            min_height=0.12,
+            tower_depth=0.38,
+            buff=0.88,
+            plinth_color=gold_c,
+            plinth_width=4.40,
+            tilt_deg=(16, 0),
+            label_size=SIZE.footnote,
+            label_weight="Regular",
+            label_max_width=1.55,
+            label_is_arabic=True,
+            bg=C.BG,
+        )
+        towers = tower_grp.towers
+        plinth = tower_grp.plinth
+        t_customs, t_saving, t_tax = towers
+        n_cus, n_sav, n_tax = tower_grp.labels
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=C.CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
             buff=0.16,
         ).next_to(plinth, DOWN, buff=0.16)
-        tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
+        tower_stage = VGroup(tower_grp, gap_badge)
 
-        customs_m = int(EPISODE_FACTS.customs_revenue_usd_floor_billions * 1000)
         chart = bar_chart_rtl(
             [
                 ("كمارك 2025 (فوق)", customs_m, f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار دولار", C.GOLD_LIGHT),
                 ("توفير منقول", EPISODE_FACTS.reported_savings_millions, f"{EPISODE_FACTS.reported_savings_millions} مليون دولار", C.TEAL_LIGHT),
                 ("ضريبة افتراضية", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", C.SKY_TINT),
             ],
-            max_value=float(customs_m), width=5.45, bar_height=0.12, depth=0.08,
+            max_value=float(customs_m), width=5.20, bar_height=0.12, depth=0.08,
             row_buff=0.30, label_size=SIZE.body, value_size=32, value_weight="BOLD",
         )
-        sep = divider(color=GOLD, height=2.95, orientation="v", opacity=0.42, stroke_width=1.6)
+        sep = divider(color=GOLD, height=2.95, orientation="v", opacity=0.85, stroke_width=1.6)
         note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=10.80)
-        top_split = rtl_row(tower_stage, sep, chart, buff=0.18, aligned_edge=ORIGIN)
-        body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
+        top_split = rtl_row(tower_stage, sep, chart, buff=0.46, aligned_edge=ORIGIN)
+        body = rtl_stack(top_split, note, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         cine(
@@ -535,7 +566,7 @@ class S35FarFromSecond(ShotScene):
                 Indicate(gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
                 ShowPassingFlash(sep.copy().set_stroke(GOLD, width=4.0), time_width=0.5, run_time=0.80),
             ),
-            fg_motion=[*fg_float_pulse(towers, plinth, freq=1.5, base_opacity=0.82, pulse_amp=0.14), *fg_pulse(gap_badge, base_opacity=0.88, amp=0.12, freq=2.3)],
+            fg_motion=[*fg_float_pulse(towers, plinth, freq=1.5, base_opacity=0.88, pulse_amp=0.10), *fg_pulse(gap_badge, base_opacity=0.88, amp=0.12, freq=2.3)],
         )
 
 
@@ -562,7 +593,7 @@ class S36WhyMinistry(ShotScene):
         beam_assembly, fulcrum = scale_prop.beam, scale_prop.pivot
 
         r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=C.CREAM, max_width=4.35, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_rule = divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6)
+        r_rule = divider(color=TEAL, width=4.15, opacity=0.85, stroke_width=1.6)
         r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         r_stack = rtl_stack(r_head, r_rule, r_b1, r_b2, buff=0.28, aligned_edge=RIGHT)
@@ -570,7 +601,7 @@ class S36WhyMinistry(ShotScene):
         right_col = rtl_rail_column(r_stack, TEAL, rail_width=0.09, buff=0.16, aligned_edge=UP)
 
         l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=C.CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_rule = divider(color=CORAL, width=4.15, opacity=0.55, stroke_width=1.6)
+        l_rule = divider(color=CORAL, width=4.15, opacity=0.85, stroke_width=1.6)
         l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         l_stack = rtl_stack(l_head, l_rule, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
@@ -597,7 +628,7 @@ class S36WhyMinistry(ShotScene):
                 Wiggle(scale_prop, scale_value=1.05, rotation_angle=0.04, n_wiggles=2, run_time=0.90),
                 Circumscribe(verdict, color=GOLD, fade_out=True, run_time=0.85),
             ),
-            fg_motion=fg_float_pulse(scale_prop, fulcrum, base_opacity=0.85, pulse_amp=0.15, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(scale_prop, fulcrum, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
         )
 
 

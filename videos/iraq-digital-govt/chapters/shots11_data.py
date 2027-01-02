@@ -209,7 +209,7 @@ class S88FearNotTransfer(ShotScene):
         pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        divider = _divider(color=GOLD, height=max(right_rig.height, left_stack.height), orientation="v", stroke_width=1.4, opacity=0.45)
+        divider = _divider(color=GOLD, height=max(right_rig.height, left_stack.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(
             right_rig,
             left_stack,
@@ -286,10 +286,10 @@ class S89WhoSeesData(ShotScene):
             [("منو يطّلع على البيانات؟", GOLD), ("ليش يطّلع عليها؟", SKY), ("منو يتحاسب إذا تسربت؟", CORAL)],
             max_width=5.80, size=34, item_buff=0.56,
         )
-        divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
+        divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [*fg_float(eye_ic, amp=0.035, freq=1.6), *fg_float_pulse(law_dossier, db_cabinet.bays, phase=1.0, base_opacity=0.78, pulse_amp=0.20)]
+        _fg = [*fg_float(eye_ic, amp=0.035, freq=1.6), *fg_float_pulse(law_dossier, db_cabinet.bays, phase=1.0, base_opacity=0.88, pulse_amp=0.10)]
         cine(
             self,
             p,
@@ -412,7 +412,7 @@ class S91AppWithoutLaw(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
-        vs_div = _divider(color=CORAL, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.55)
+        vs_div = _divider(color=CORAL, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         self.divider, self.right_icon, self.left_icon = vs_div, right_col, left_col
@@ -475,10 +475,10 @@ class S92NoDate(ShotScene):
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
         law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
-        divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         body = split_columns(right_rig, left_col, buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = [*fg_float(law_doc, amp=0.035), *fg_float_pulse(cal_ic, stall_dot, amp=0.035, freq=1.6, phase=1.1, base_opacity=0.72, pulse_freq=2.2)]
+        _fg = [*fg_float(law_doc, amp=0.035), *fg_float_pulse(cal_ic, stall_dot, amp=0.035, freq=1.6, phase=1.1, base_opacity=0.88, pulse_freq=2.2)]
         cine(
             self,
             p,
@@ -553,7 +553,7 @@ class S92bDataGovernance(ShotScene):
         hdr, left_col = layout_portrait_shot(
             g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46, full_width_header=True,
         )
-        _fg = fg_float_pulse(gov_diagram, n_law_gap, freq=1.6, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.2)
+        _fg = fg_float_pulse(gov_diagram, n_law_gap, freq=1.6, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)
         cine(
             self, p, None,
             [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"),

@@ -1470,7 +1470,7 @@ class FrameLinter:
                 w, h = max(0.0, mr - ml), max(0.0, mt - mb)
             except Exception:
                 continue
-            if w <= 1e-4 or h <= 1e-4 or w >= 12.5 or h >= 7.0:
+            if max(w, h) <= 1e-4 or w >= 12.5 or h >= 7.0:
                 continue
             stroke_w, stroke_op, stroke_hex, fill_op, fill_hex = self._extract_ui_element_colors(m)
             spec = getattr(m, "_ui_contrast_spec", None)
@@ -1484,18 +1484,23 @@ class FrameLinter:
                     and (max(w, h) / max(min(w, h), 1e-4)) >= 2.5
                 )
                 check_stroke = stroke_hex is not None and stroke_w >= 0.5
-                check_fill = fill_hex is not None and is_slender_track
+                check_fill = fill_hex is not None and (is_slender_track or not check_stroke)
             if not check_stroke and not check_fill:
                 continue
 
             cx, cy = (ml + mr) / 2.0, (mb + mt) / 2.0
+            pad = max(0.02, float(stroke_w) * 0.01)
+            sl = ml - pad if w <= 1e-4 else ml
+            sr = mr + pad if w <= 1e-4 else mr
+            sb = mb - pad if h <= 1e-4 else mb
+            st = mt + pad if h <= 1e-4 else mt
             m_z = float(getattr(m, "z_index", 0.0) or 0.0)
             m_ord = draw_order.get(id(m)) if draw_order is not None else None
             probe_hex = stroke_hex if check_stroke else fill_hex
             bg_under = base_bg
             for plate, p_bbox in photo_cache:
                 sampled = _sample_photo_bg_hex(
-                    plate, ml, mr, mb, mt, probe_hex, bg_under, photo_bbox=p_bbox
+                    plate, sl, sr, sb, st, probe_hex, bg_under, photo_bbox=p_bbox
                 )
                 if sampled is not None:
                     bg_under = sampled

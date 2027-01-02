@@ -1499,7 +1499,7 @@ def bottom_strip(
     weight: str | None = "Regular",
 ) -> Group:
     """Boxless editorial bottom takeaway strip: horizontal hairline + right accent bar + single-line copy."""
-    rule = divider(color=accent, width=width, opacity=0.45)
+    rule = divider(color=accent, width=width, opacity=0.85)
     bar = divider(color=accent, width=0.045, height=0.46, orientation="v", style="bar", opacity=0.95)
     txt = fit_arabic_text(
         str(text), max_width=max(2.0, float(width) - 0.35), size=size, color=accent, bg=bg,

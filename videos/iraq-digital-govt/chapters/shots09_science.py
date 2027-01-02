@@ -155,7 +155,7 @@ class S67Founded2003(ShotScene):
 
         flow_pkts = attach_fg_flow_packets(self, flow_track, color=GOLD, count=4, radius=0.07, speed=0.46)
         for idx, b in enumerate(beacons):
-            attach_fg_pulse(self, b, base_opacity=0.72, amp=0.24, freq=2.0, phase=idx * 0.9)
+            attach_fg_pulse(self, b, base_opacity=0.88, amp=0.10, freq=2.0, phase=idx * 0.9)
 
         cine(
             self, p, hdr, [pillars_row, rail_grp, flow_pkts],
@@ -230,7 +230,7 @@ class S68Merged2015(ShotScene):
             full_width_header=True,
         )
 
-        attach_fg_pulse(self, transfer_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, transfer_bar.fill, base_opacity=0.88, amp=0.10, freq=2.0)
 
         target_n = int(EPISODE_FACTS.research_authority_staff_2015_approx)
         cine(
@@ -302,7 +302,7 @@ class S69NineYears(ShotScene):
         grid.place_in_body(timeline, header_mob=hdr, gap=0.42)
 
         flow_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=4, radius=0.075, speed=0.48)
-        attach_fg_pulse(self, l_dot, base_opacity=0.75, amp=0.22, freq=2.2)
+        attach_fg_pulse(self, l_dot, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [top_row, bridge_grp, flow_pkts],
@@ -375,7 +375,7 @@ class S70Law17(ShotScene):
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY, C.SKY_TINT)
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         comp = split_columns(
             law_unit,
             pillars_col,
@@ -386,7 +386,7 @@ class S70Law17(ShotScene):
         )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
-        attach_fg_pulse(self, seal, base_opacity=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, seal, base_opacity=0.88, amp=0.10, freq=2.0)
 
         cine(
             self, p, hdr, [law_unit, vdiv, pillars_col],
@@ -440,9 +440,9 @@ class S71FourThousand(ShotScene):
             alignment="RIGHT",
             line_buff=0.22,
         )
-        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.6, stroke_width=2.4, opacity=0.7), l_body, buff=0.24, aligned_edge=RIGHT)
+        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.6, stroke_width=2.4, opacity=0.85), l_body, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.85)
         grid.place_in_body(rtl_row(chart_grp, vdiv, left_unit, buff=0.56), header_mob=hdr, gap=0.52)
 
         cine(
@@ -521,16 +521,16 @@ class S72Protests(ShotScene):
         l_body = ar_body_line("ضياع المخصصات", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         fear_blk = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
-        left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.85), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.85)
         comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
         clamp_scan_line_to_parent(scan_beam, doc_stack, pad_x=0.22, pad_y=0.10, target_submobject=slab_top)
 
         attach_fg_float(self, doc_stack, amp=0.04, freq=1.6)
         attach_fg_scan_line(self, scan_beam, axis="y", span=min(0.42, float(scan_beam.scan_span)), speed=1.8)
-        attach_fg_pulse(self, dissent_meter.hub_outer, base_opacity=0.80, amp=0.18, freq=2.2)
+        attach_fg_pulse(self, dissent_meter.hub_outer, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [right_rig, vdiv, left_unit],
@@ -577,7 +577,7 @@ class S73PmGuarantee(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        d_rule = divider(color=CORAL, width=6.60, stroke_width=2.2, opacity=0.65)
+        d_rule = divider(color=CORAL, width=6.60, stroke_width=2.2, opacity=0.85)
         d_l1 = ar_body_line(
             "توجيه إداري يحفظ المخصصات",
             max_width=6.80,
@@ -620,7 +620,7 @@ class S73PmGuarantee(ShotScene):
             full_width_header=True,
         )
 
-        attach_fg_pulse(self, binding_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, binding_bar.fill, base_opacity=0.88, amp=0.10, freq=2.0)
 
         cine(
             self, p, hdr, [right_unit, left_unit],
@@ -676,14 +676,14 @@ class S74CourtCase(ShotScene):
         # Bottom crisp boxless legal split (Secondary copy at SIZE.body)
         r_note = ar_body_line("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=C.CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_note = ar_body_line("قرار يغيّر قانوناً؟", max_width=5.2, size=SIZE.body, color=C.GOLD_LIGHT, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        vdiv = divider(color=C.BORDER, height=0.85, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=0.85, orientation="v", stroke_width=1.4, opacity=0.85)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.36)
 
-        h_div = divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45)
+        h_div = divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.85)
         body = VGroup(scale_grp, h_div, notes_row).arrange(DOWN, buff=0.24)
         grid.place_in_body(body, header_mob=hdr, gap=0.44)
 
-        attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.2)
+        attach_fg_pulse(self, pivot, base_opacity=0.88, amp=0.10, freq=2.2)
 
         def _court_swing():
             piv_pt = pivot.get_center().copy()
@@ -751,7 +751,7 @@ class S76ResearchFuture(ShotScene):
         atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.96)
         l_body = ar_body_line("حصة العلوم غامضة", size=SIZE.body, color=C.CREAM, max_width=5.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
-        vdiv = divider(color=C.BORDER, height=4.00, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=4.00, orientation="v", stroke_width=1.4, opacity=0.85)
         icon_gap = 1.10
         col_gap = 1.10
         rev_chart.next_to(vdiv, RIGHT, buff=icon_gap)
@@ -778,7 +778,7 @@ class S76ResearchFuture(ShotScene):
 
         trend_pkts = attach_fg_flow_packets(self, trend_track, color=GOLD, count=2, radius=0.055, speed=0.55)
         attach_fg_float(self, atom_grp, amp=0.04, freq=1.6)
-        attach_fg_pulse(self, nuc, base_opacity=0.78, amp=0.20, freq=2.2)
+        attach_fg_pulse(self, nuc, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [right_unit, trend_pkts, vdiv, left_unit],

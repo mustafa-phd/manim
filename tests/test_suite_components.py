@@ -5789,5 +5789,216 @@ def test_manim_bidi_decimal_units_and_strict_single_line_guards():
     )
 
 
+def test_dual_contrast_tokens_linter_pulse_and_rtl_builders(framelinter_helpers, repo_ast_cache):
+    """Verify DANGER_FILL removal, 100% APCA/WCAG parity, axis-aligned Line & non-slender UI fill linting,
+    attach_fg_pulse safe_ui_opacity trough floor, RTL tower/timeline builders, and paired portrait scaling."""
+    import math as _math
+    from components import tokens as tok
+
+    # 1. DANGER_FILL deleted & validate_all_apca_pairs validates 100% of ALL_WCAG_PAIRS (zero skipped pairs)
+    assert not hasattr(tok.C, "DANGER_FILL")
+    assert all("DANGER_FILL" not in pair for pair in tok.DANGER_PAIRS)
+    assert all("DANGER_FILL" not in pair for pair in tok.ALL_WCAG_PAIRS)
+    wcag_res = tok.validate_all_wcag_pairs()
+    apca_res = tok.validate_all_apca_pairs()
+    assert len(apca_res) == len(wcag_res) and len(apca_res) >= 50
+
+    # 2. FrameLinter._lint_non_text_ui_contrast audits axis-aligned Lines and non-slender borderless UI fills
+    ns = framelinter_helpers
+    dummy_self = types.SimpleNamespace(_extract_ui_element_colors=ns["_extract_ui_element_colors"])
+    h_line_bad = FakeMobject(
+        source_text="h_line_bad", bbox=(-2.0, 2.0, 0.0, 0.0), z_index=2,
+        stroke_color=C.GOLD, stroke_opacity=0.35, stroke_width=1.5,
+    )
+    v_line_bad = FakeMobject(
+        source_text="v_line_bad", bbox=(0.0, 0.0, -1.5, 1.5), z_index=2,
+        stroke_color=C.BORDER, stroke_opacity=0.40, stroke_width=1.4,
+    )
+    h_line_good = FakeMobject(
+        source_text="h_line_good", bbox=(-2.0, 2.0, 0.0, 0.0), z_index=2,
+        stroke_color=C.GOLD, stroke_opacity=0.85, stroke_width=1.5,
+    )
+    non_slender_fill_bad = FakeMobject(
+        source_text="non_slender_fill_bad", bbox=(-1.0, 1.0, -0.5, 0.5), z_index=2,
+        fill_color=C.TEAL_DEEP, fill_opacity=0.92, stroke_width=0.0,
+    )
+    non_slender_fill_good = FakeMobject(
+        source_text="non_slender_fill_good", bbox=(-1.0, 1.0, -0.5, 0.5), z_index=2,
+        fill_color=C.TEAL, fill_opacity=0.92, stroke_width=0.0,
+    )
+    ui_recs: list[dict] = []
+    ns["_lint_non_text_ui_contrast"](
+        dummy_self,
+        [h_line_bad, v_line_bad, h_line_good, non_slender_fill_bad, non_slender_fill_good],
+        base_bg=C.BG,
+        photo_cache=[],
+        shape_cache=[],
+        draw_order={},
+        record=lambda kind, mob, lbl, detail, **kw: ui_recs.append({"kind": kind, "label": lbl, **kw}),
+    )
+    flagged = {r["label"]: r for r in ui_recs}
+    assert "h_line_bad" in flagged and flagged["h_line_bad"]["kind"] == "low_ui_contrast"
+    assert "v_line_bad" in flagged and flagged["v_line_bad"]["kind"] == "low_ui_contrast"
+    assert "non_slender_fill_bad" in flagged and flagged["non_slender_fill_bad"]["kind"] == "low_ui_contrast"
+    assert "h_line_good" not in flagged and "non_slender_fill_good" not in flagged
+
+    # 3. attach_fg_pulse defaults (0.88/0.10) & enforces safe_ui_opacity floor at sin(t) == -1.0
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    sh_funcs = {n.name: n for n in ast.walk(sh_tree) if isinstance(n, ast.FunctionDef)}
+    pulse_fn = sh_funcs["attach_fg_pulse"]
+    kw_defaults = {
+        a.arg: d.value
+        for a, d in zip(pulse_fn.args.kwonlyargs, pulse_fn.args.kw_defaults)
+        if isinstance(d, ast.Constant)
+    }
+    assert kw_defaults.get("base_opacity") == pytest.approx(0.88)
+    assert kw_defaults.get("amp") == pytest.approx(0.10)
+
+    pulse_ns = {
+        "math": _math,
+        "C": tok.C,
+        "THREE_D_PRIMITIVE_TYPES": (),
+        "is_world_3d_mob": lambda *a, **kw: False,
+        "safe_ui_opacity": tok.safe_ui_opacity,
+        "_is_fg_text_mobject": lambda m: False,
+        "_resolve_fg_motion_targets": lambda mob, scene=None: [mob],
+        "_register_fg_updater": lambda scene, target, upd, kind="pulse": None,
+    }
+    for fn_name in ("_resolve_pulse_hex", "attach_fg_pulse"):
+        mod = ast.Module(body=[sh_funcs[fn_name]], type_ignores=[])
+        exec(compile(mod, "components/shot_helpers.py", "exec"), pulse_ns)
+
+    class _PulseLeaf:
+        stroke_width = 2.0
+        submobjects = ()
+
+        def __init__(self, col):
+            self._col = col
+            self.stroke_op = 0.90
+            self.fill_op = 0.90
+
+        def get_family(self):
+            return [self]
+
+        def get_stroke_opacity(self):
+            return self.stroke_op
+
+        def get_fill_opacity(self):
+            return self.fill_op
+
+        def get_stroke_color(self):
+            return self._col
+
+        def get_fill_color(self):
+            return self._col
+
+        def set_stroke(self, opacity=None, **_kw):
+            if opacity is not None:
+                self.stroke_op = float(opacity)
+
+        def set_fill(self, opacity=None, **_kw):
+            if opacity is not None:
+                self.fill_op = float(opacity)
+
+    leaf = _PulseLeaf(tok.C.GOLD)
+    scene_stub = types.SimpleNamespace(animate_mode=True, camera=types.SimpleNamespace(background_color=tok.C.BG))
+    upd = pulse_ns["attach_fg_pulse"](scene_stub, leaf, base_opacity=0.35, amp=0.22, freq=1.0, phase=-_math.pi / 2.0)
+    upd(leaf, 0.0)
+    expected_floor = tok.safe_ui_opacity(tok.C.GOLD, tok.C.BG, 0.0)
+    assert leaf.stroke_op >= expected_floor - 1e-6
+    assert leaf.fill_op >= expected_floor - 1e-6
+
+    # 4. Shared RTL builders (towers_3d_rtl, fixed_slot_timeline_rtl gutter, component divider defaults >= 0.80)
+    def _divider_opacities(node):
+        ops = []
+        for n in ast.walk(node):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "divider":
+                for kw in n.keywords:
+                    if (
+                        kw.arg == "opacity"
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, (int, float))
+                    ):
+                        ops.append(float(kw.value.value))
+        return ops
+
+    charts_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "charts.py")
+    charts_funcs = {n.name: n for n in ast.walk(charts_tree) if isinstance(n, ast.FunctionDef)}
+    assert "towers_3d_rtl" in charts_funcs
+    assert any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "arrange"
+        and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == "LEFT"
+        for n in ast.walk(charts_funcs["towers_3d_rtl"])
+    )
+    tl_fn = charts_funcs["fixed_slot_timeline_rtl"]
+    assert any(isinstance(n, ast.Constant) and n.value == pytest.approx(0.52) for n in ast.walk(tl_fn))
+    assert all(op >= 0.80 for op in _divider_opacities(tl_fn))
+
+    layout_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "layout.py")
+    layout_funcs = {n.name: n for n in ast.walk(layout_tree) if isinstance(n, ast.FunctionDef)}
+    assert any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "tag_ui_contrast"
+        for n in ast.walk(layout_funcs["divider"])
+    )
+    fr_fn = layout_funcs["fitted_rule"]
+    fr_defaults = {
+        a.arg: d.value for a, d in zip(fr_fn.args.kwonlyargs, fr_fn.args.kw_defaults) if isinstance(d, ast.Constant)
+    }
+    assert fr_defaults.get("opacity", 0.0) >= 0.80
+    assert all(op >= 0.80 for op in _divider_opacities(layout_funcs["takeaway_strip"]))
+
+    cards_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "cards.py")
+    cards_funcs = {n.name: n for n in ast.walk(cards_tree) if isinstance(n, ast.FunctionDef)}
+    assert all(op >= 0.80 for op in _divider_opacities(cards_funcs["bottom_strip"]))
+
+    td_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "three_d.py")
+    td_funcs = {n.name: n for n in ast.walk(td_tree) if isinstance(n, ast.FunctionDef)}
+    assert all(op >= 0.80 for op in _divider_opacities(td_funcs["server_rack"]))
+
+    # 5. _enforce_two_col_width_budget applies uniform scaling to paired portrait columns
+    class _PortraitStub:
+        def __init__(self, w, h):
+            self.width = float(w)
+            self.height = float(h)
+            self.portrait_width = float(w)
+
+        def scale_to_fit_width(self, target_w):
+            ratio = float(target_w) / self.width
+            self.width = float(target_w)
+            self.height *= ratio
+
+    class _ColStub:
+        def __init__(self, w, portrait):
+            self.width = float(w)
+            self._portrait = portrait
+
+        def get_family(self):
+            return [self, self._portrait]
+
+        def scale_by(self, factor):
+            self.width *= factor
+            self._portrait.scale_to_fit_width(self._portrait.width * factor)
+
+    layout_ns = {
+        "MIN_FONT_SIZE": 24,
+        "fit": lambda mob, max_width=None, min_font_size=24: mob.scale_by(float(max_width) / mob.width)
+        if (max_width is not None and mob.width > float(max_width))
+        else mob,
+    }
+    for fn_name in ("_extract_column_portraits", "_enforce_two_col_width_budget"):
+        mod = ast.Module(body=[layout_funcs[fn_name]], type_ignores=[])
+        exec(compile(mod, "components/layout.py", "exec"), layout_ns)
+
+    p0 = _PortraitStub(1.78, 2.67)
+    p1 = _PortraitStub(1.78, 2.67)
+    c0 = _ColStub(6.20, p0)
+    c1 = _ColStub(5.10, p1)
+    div_stub = types.SimpleNamespace(width=0.04)
+    layout_ns["_enforce_two_col_width_budget"]([c0, c1], div_stub, 0.45, 11.38, False, False)
+    assert p0.width == pytest.approx(p1.width, rel=1e-4)
+    assert p0.height == pytest.approx(p1.height, rel=1e-4)
+
+
+
 
 

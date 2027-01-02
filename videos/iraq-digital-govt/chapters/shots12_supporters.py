@@ -305,7 +305,7 @@ class S93bAhmedKazem(ShotScene):
         pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=34, color=C.CREAM, role="heading")
         sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
-        sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.45)
+        sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.85)
         pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=34, color=C.GOLD_LIGHT, role="heading")
         sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
@@ -355,8 +355,8 @@ class S94NoMinisterNoBudget(ShotScene):
         hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=SIZE.main_title)
         (chair_3d, c1_txt), (budget_dial, c2_txt), (link_rig, c3_txt) = self._build_three_gap_columns()
 
-        d1 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
-        d2 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
         icon_gap = 0.62
         d1.next_to(budget_dial, RIGHT, buff=icon_gap)
         chair_3d.next_to(d1, RIGHT, buff=icon_gap)
@@ -430,7 +430,7 @@ class S95MinisterSolved(ShotScene):
         status_hdr = ar_line("ميزان الصلاحيات", 4.40, size=SIZE.card_title, color=C.GOLD_PALE)
         score_kpi = bignum("1 / 3", size=48, color=C.GOLD_LIGHT, bg=C.BG)
         hdr_row = rtl_row(status_hdr, score_kpi, buff=0.36, aligned_edge=ORIGIN)
-        hdr_rule = _divider(color=GOLD, width=6.60, orientation="h", stroke_width=1.6, opacity=0.55)
+        hdr_rule = _divider(color=GOLD, width=6.60, orientation="h", stroke_width=1.6, opacity=0.85)
 
         b1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.60, size=SIZE.body, color=C.TEAL_LIGHT)
         b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.60, size=SIZE.body, color=C.CREAM)
@@ -457,7 +457,7 @@ class S95MinisterSolved(ShotScene):
             [float(ind1.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
             [float(ind3.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
         )
-        _fg = [*fg_float(minister, amp=0.025, freq=1.35), *fg_float(ind1, amp=0.032, freq=1.5, phase=0.4), ("flow", status_link, {"color": GOLD, "count": 3, "radius": 0.055, "speed": 0.42}), *fg_pulse(b1.bar, base_opacity=0.72, amp=0.24, phase=0.0), *fg_pulse(b3.bar, base_opacity=0.72, amp=0.24, freq=2.2, phase=1.4)]
+        _fg = [*fg_float(minister, amp=0.025, freq=1.35), *fg_float(ind1, amp=0.032, freq=1.5, phase=0.4), ("flow", status_link, {"color": GOLD, "count": 3, "radius": 0.055, "speed": 0.42}), *fg_pulse(b1.bar, base_opacity=0.88, amp=0.10, phase=0.0), *fg_pulse(b3.bar, base_opacity=0.88, amp=0.10, freq=2.2, phase=1.4)]
         cine(
             self,
             p,
@@ -520,12 +520,12 @@ class S96DedicatedMinistry(ShotScene):
         hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=SIZE.main_title)
         (bridge_viz, r_text, bridge_line, bridge_arc, bridge_pkt), (bp_viz, l_text) = self._build_bridge_and_blueprint()
 
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
         cols = split_columns((bridge_viz, r_text), (bp_viz, l_text), buff=0.52, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.30)
         right_col, left_col = cols.columns
         g.place_in_body(cols, header_mob=hdr, gap=0.40, fill_safe_width=True)
         self.divider, self.right_icon, self.left_icon = divider, bridge_viz, bp_viz
-        _fg = fg_float_pulse(bp_viz, bridge_arc, amp=0.035, base_opacity=0.62, pulse_amp=0.30)
+        _fg = fg_float_pulse(bp_viz, bridge_arc, amp=0.035, base_opacity=0.88, pulse_amp=0.10)
         cine(
             self,
             p,
@@ -577,7 +577,7 @@ class S97SignatureLaw2012(ShotScene):
         hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=SIZE.main_title)
         right_visual, ledger, elapsed_dial = self._build_ledger_and_elapsed_dial()
 
-        divider = _divider(color=GOLD, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.6, orientation="v", stroke_width=1.4, opacity=0.85)
         n_ttl = ar_line("التوقيع الإلكتروني", 4.65, size=SIZE.card_title, color=C.CORAL_TINT)
         n_sub = _editorial_line("أُقر عام 2012", GOLD, max_width=4.65, size=SIZE.body, color=C.CREAM)
         n_sub2 = _editorial_line("بلا تعليمات نافذة", CORAL, max_width=4.65, size=SIZE.body, color=C.CREAM)
@@ -658,7 +658,7 @@ class S98Instructions2025(ShotScene):
         gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.20, aligned_edge=RIGHT)
         right_col = centered_stack(gazette, gazette_meta, buff=0.24)
 
-        divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         absent_plinth = pedestal_3d(width=2.10, height=0.16, depth=0.80, color=C.SURFACE_ELEVATED, top_color=CORAL, tilt_deg=(16, -20))
         absent_outline = DashedVMobject(RoundedRectangle(width=1.42, height=1.24, corner_radius=0.08, color=CORAL, stroke_width=2.4, stroke_opacity=0.85), num_dashes=20, dashed_ratio=0.55).next_to(absent_plinth, UP, buff=0.08)
@@ -672,7 +672,7 @@ class S98Instructions2025(ShotScene):
         cols = split_columns((gazette, gazette_meta), (absent_viz, left_meta), buff=0.56, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.22)
         right_col, left_col = cols.columns
         g.place_in_body(cols, header_mob=hdr, gap=0.32, fill_safe_width=True)
-        _fg = [*fg_float(gazette, amp=0.035, freq=1.5), *fg_float_pulse(absent_viz, absent_outline, amp=0.032, freq=1.6, phase=1.1, pulse_amp=0.28, pulse_freq=2.2), *fg_pulse(l_pt1.bar, base_opacity=0.68, amp=0.26, phase=0.0), *fg_pulse(l_pt2.bar, base_opacity=0.68, amp=0.26, phase=1.2)]
+        _fg = [*fg_float(gazette, amp=0.035, freq=1.5), *fg_float_pulse(absent_viz, absent_outline, amp=0.032, freq=1.6, phase=1.1, pulse_amp=0.28, pulse_freq=2.2), *fg_pulse(l_pt1.bar, base_opacity=0.88, amp=0.10, phase=0.0), *fg_pulse(l_pt2.bar, base_opacity=0.88, amp=0.10, phase=1.2)]
         cine(
             self,
             p,
@@ -728,7 +728,7 @@ class S99MarketActivation(ShotScene):
         hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=SIZE.main_title)
         (leg_3d, r_text, r_status), (chart_viz, l_text, flat_curve) = self._build_legislation_and_market_visuals()
 
-        divider = _divider(color=GOLD, height=4.20, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=4.20, orientation="v", stroke_width=1.4, opacity=0.85)
         cols = split_columns((leg_3d, r_text), (chart_viz, l_text), buff=0.52, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.22)
         right_col, left_col = cols.columns
         g.place_in_body(cols, header_mob=hdr, gap=0.34, fill_safe_width=True)
@@ -768,7 +768,7 @@ class S100CompetitorNotUnifier(ShotScene):
         ring_cap = ar_line("تضارب الصلاحيات", 4.50, size=SIZE.card_title, color=C.CORAL_TINT)
         right_col = Group(collision_ring, ring_cap).arrange(DOWN, buff=0.18)
 
-        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
 
         # LEFT (Secondary): 3 crisp hierarchical agency lines (Primary title + compact secondary role)
         def _agency_row(title: str, role: str, col: str) -> Group:
@@ -794,7 +794,7 @@ class S100CompetitorNotUnifier(ShotScene):
 
         body = rtl_row(right_col, divider, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = [*fg_pulse(collision_ring.ring_outer, base_opacity=0.55, amp=0.32, freq=2.2), *fg_float(collision_ring.towers, freq=1.6)]
+        _fg = [*fg_pulse(collision_ring.ring_outer, base_opacity=0.88, amp=0.10, freq=2.2), *fg_float(collision_ring.towers, freq=1.6)]
         cine(
             self,
             p,
@@ -851,8 +851,8 @@ class S101PowersUnsettled(ShotScene):
 
         warn1 = load_icon("exclamation-triangle-fill", height=0.44, color=GOLD, bg=C.SURFACE_ELEVATED)
         warn2 = load_icon("exclamation-triangle-fill", height=0.44, color=CORAL, bg=C.SURFACE_ELEVATED)
-        d1 = centered_stack(warn1, _divider(color=GOLD, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
-        d2 = centered_stack(warn2, _divider(color=CORAL, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
+        d1 = centered_stack(warn1, _divider(color=GOLD, height=2.60, orientation="v", stroke_width=1.4, opacity=0.85), buff=0.14)
+        d2 = centered_stack(warn2, _divider(color=CORAL, height=2.60, orientation="v", stroke_width=1.4, opacity=0.85), buff=0.14)
 
         cols_row = rtl_row(col1, d1, col2, d2, col3, buff=0.38, aligned_edge=UP)
         align_rtl_columns([col1, col2, col3])
@@ -865,7 +865,7 @@ class S101PowersUnsettled(ShotScene):
         )
         body = centered_stack(cols_row, bottom, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [*fg_float(obj_telecom, freq=1.5, phase=0.0), *fg_float(obj_bank, freq=1.5, phase=1.0), *fg_float_pulse(obj_draft, warn1, freq=1.5, phase=2.0, base_opacity=0.68, pulse_amp=0.28, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(warn2, base_opacity=0.68, amp=0.28, freq=2.2, phase=1.1)]
+        _fg = [*fg_float(obj_telecom, freq=1.5, phase=0.0), *fg_float(obj_bank, freq=1.5, phase=1.0), *fg_float_pulse(obj_draft, warn1, freq=1.5, phase=2.0, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(warn2, base_opacity=0.88, amp=0.10, freq=2.2, phase=1.1)]
         cine(
             self,
             p,

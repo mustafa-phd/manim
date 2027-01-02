@@ -141,7 +141,7 @@ class S102GtmiRecall(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
         pillars = bar_chart_rtl(
             [
                 ("الخدمات", 63.88, "63.88", TEAL),
@@ -164,7 +164,7 @@ class S102GtmiRecall(ShotScene):
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
-            fg_motion=fg_float_pulse(g_mob, g_mob.hub_outer, base_opacity=0.78, pulse_amp=0.18),
+            fg_motion=fg_float_pulse(g_mob, g_mob.hub_outer, base_opacity=0.88, pulse_amp=0.10),
             grid=g,
             live_beats=lambda: [
                 (
@@ -210,7 +210,7 @@ class S102bCore60(ShotScene):
             label_weight="Regular",
         )
         right_col, g_plinth = plinth_with_mob(g_mob, SKY, width=2.45)
-        divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
         comp_bars = bar_chart_rtl(
@@ -282,7 +282,7 @@ class S103Services64(ShotScene):
             label_weight="Regular",
         )
         right_col, g_plinth = plinth_with_mob(g_mob, TEAL, width=2.50)
-        divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         comp_bars = bar_chart_rtl(
             [
@@ -354,7 +354,7 @@ class S104Enablers36(ShotScene):
             label_weight="Regular",
         )
         right_col, g_plinth = plinth_with_mob(g_mob, VIOLET, width=2.45)
-        divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.72)
+        divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.85)
 
         lead = ar_line("خمسة ممكنات", 6.40, size=SIZE.subhead, color=C.VIOLET_TINT)
 
@@ -443,7 +443,7 @@ class S105Engagement25(ShotScene):
             label_weight="Regular",
         )
         right_col, g_plinth = plinth_with_mob(g_mob, CORAL, width=2.50)
-        divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         lead = ar_line("غياب المواطن", 6.30, size=SIZE.subhead, color=C.CORAL_SOFT)
         p1 = _editorial_line("التغذية الراجعة", CORAL, max_width=6.20, size=SIZE.body, color=C.CREAM)
@@ -517,7 +517,7 @@ class S106CoreAndTotal(ShotScene):
         )
         right_stage = Group(plinth, towers, n_core, n_total, lbl_core, lbl_total, drag_line)
 
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
         strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
@@ -534,7 +534,7 @@ class S106CoreAndTotal(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        h_rule = _divider(color=C.BORDER, width=5.25, orientation="h", stroke_width=1.4, opacity=0.45)
+        h_rule = _divider(color=C.BORDER, width=5.25, orientation="h", stroke_width=1.4, opacity=0.85)
         left_col = rtl_stack(strong_hdr, strong_sub, h_rule, weak_hdr, weak_sub, half_bar, buff=0.22, aligned_edge=RIGHT)
 
         body = rtl_row(right_stage, divider, left_col, buff=0.48)
@@ -544,7 +544,7 @@ class S106CoreAndTotal(ShotScene):
             p,
             hdr,
             [(right_stage, "pop"), (divider, "fade"), (left_col, "rise")],
-            fg_motion=fg_float_pulse(towers, n_total, freq=1.45, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(towers, n_total, freq=1.45, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
             grid=g,
             live_beats=lambda: [
                 (
@@ -602,7 +602,7 @@ class S107RealProblem(ShotScene):
         )
         right_diag = centered_stack(diag_title, gap_gauge, diag_body, buff=0.20)
 
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
         # LEFT (Secondary): 4-pillar 3D chart spotlighting weak bars (36.31 & 25.04)
         chart = bar_chart_rtl(
@@ -638,7 +638,7 @@ class S107RealProblem(ShotScene):
             p,
             hdr,
             [(right_diag, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
-            fg_motion=fg_float_pulse(gap_gauge, gap_gauge.hub_outer, base_opacity=0.78, pulse_amp=0.18, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(gap_gauge, gap_gauge.hub_outer, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
             grid=g,
             live_beats=lambda: [
                 (
@@ -682,7 +682,7 @@ class S108SaudiJordan(ShotScene):
             label_size=30,
             label_weight="Regular",
         )
-        sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
+        sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.85)
 
         def _gap_counter(delta: str, label: str, col: str) -> tuple[VGroup, VGroup]:
             plus_grp = VGroup(
@@ -697,15 +697,15 @@ class S108SaudiJordan(ShotScene):
         saudi_plus, saudi_gap = _gap_counter("53.22", "فارق السعودية", C.GREEN_TINT)
         jordan_plus, jordan_gap = _gap_counter("44.98", "فارق الأردن", C.SKY_TINT)
 
-        v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.48)
+        v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.85)
         gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=1.15, aligned_edge=ORIGIN)
 
         body = centered_stack(chart, sep, gaps, buff=0.22)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         _fg = [
             *fg_float(saudi_gap, freq=1.45, phase=0.0),
-            *fg_float_pulse(jordan_gap, chart.rows[2].fill, freq=1.45, phase=1.4, base_opacity=0.80, pulse_amp=0.18),
-            *fg_pulse(v_div, base_opacity=0.45, amp=0.30),
+            *fg_float_pulse(jordan_gap, chart.rows[2].fill, freq=1.45, phase=1.4, base_opacity=0.88, pulse_amp=0.10),
+            *fg_pulse(v_div, base_opacity=0.88, amp=0.10),
         ]
         cine(
             self,
@@ -751,7 +751,7 @@ class S109JordanOneEntity(ShotScene):
         )
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=C.CREAM)
         trc_caveat = _editorial_line(JORDAN_TRC_CAVEAT_AR, SKY, max_width=6.35, size=SIZE.body, color=C.CREAM)
-        mid_sep = fitted_rule([old_ttl, old_sub, new_ttl, new_sub, new_sub2, trc_caveat], color=C.BORDER, stroke_width=1.4, opacity=0.45, max_width=5.80)
+        mid_sep = fitted_rule([old_ttl, old_sub, new_ttl, new_sub, new_sub2, trc_caveat], color=C.BORDER, stroke_width=1.4, opacity=0.85, max_width=5.80)
         left_col = rtl_stack(
             old_ttl,
             old_sub,
@@ -782,12 +782,12 @@ class S109JordanOneEntity(ShotScene):
         hub_3d = _build_unified_ministry_hub_3d(self)
         hub_cap = ar_line("وزارة واحدة · 2019", 4.45, size=SIZE.card_title, color=C.GOLD_LIGHT)
         right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
         left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat) = self._build_transformation_col()
 
         row = split_columns(right_col, left_col, buff=0.56, min_divider_buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
-        _fg = [*fg_float(hub_3d.tower, amp=0.035, freq=1.5), ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}), *fg_pulse(hub_3d.orbit[0], base_opacity=0.50, amp=0.30, freq=2.1)]
+        _fg = [*fg_float(hub_3d.tower, amp=0.035, freq=1.5), ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}), *fg_pulse(hub_3d.orbit[0], base_opacity=0.88, amp=0.10, freq=2.1)]
         cine(
             self,
             p,
@@ -838,13 +838,13 @@ class S110Benchmark(ShotScene):
             label_weight="Regular",
         )
         right_col, g_plinth = plinth_with_mob(g_mob, GOLD, width=2.75)
-        divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.85)
 
         tests_hdr = ar_line("ثلاثة معايير للحكم", 6.00, size=SIZE.card_title, color=C.GOLD_LIGHT)
         t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=C.CREAM)
         t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=C.CREAM)
         t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=C.CREAM)
-        tests_div = fitted_rule([tests_hdr, t1, t2, t3], color=GOLD, stroke_width=1.4, opacity=0.45)
+        tests_div = fitted_rule([tests_hdr, t1, t2, t3], color=GOLD, stroke_width=1.4, opacity=0.85)
         tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)

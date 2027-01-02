@@ -641,6 +641,15 @@ def _strip_redundant_center_rail(left_col, divider) -> None:
         return
 
 
+def _extract_column_portraits(col) -> list:
+    """Return all framed portrait mobjects nested inside a split column."""
+    family = col.get_family() if hasattr(col, "get_family") else (col,)
+    return [
+        node for node in family
+        if hasattr(node, "portrait_width") or hasattr(node, "portrait_source")
+    ]
+
+
 def _enforce_two_col_width_budget(
     cols, divider, eff_buff: float, eff_max_w: float | None, symmetric: bool, has_pairs: bool
 ) -> float | None:
@@ -649,6 +658,25 @@ def _enforce_two_col_width_budget(
         return None
     div_w = float(getattr(divider, "width", 0.0) or 0.0)
     slot_budget = max(1.0, (eff_max_w - div_w - 2.0 * eff_buff) / 2.0)
+    p0 = _extract_column_portraits(cols[0])
+    p1 = _extract_column_portraits(cols[1])
+    if p0 and p1:
+        max_col_w = max(float(cols[0].width), float(cols[1].width))
+        if max_col_w > slot_budget + 1e-4:
+            shared_scale = slot_budget / max_col_w
+            for c in cols:
+                fit(c, max_width=float(c.width) * shared_scale, min_font_size=MIN_FONT_SIZE)
+        # Guarantee identical paired portrait dimensions after column fitting
+        if len(p0) == 1 and len(p1) == 1:
+            w0, w1 = float(p0[0].width), float(p1[0].width)
+            if abs(w0 - w1) > 1e-3 and min(w0, w1) > 1e-4:
+                target_w = min(w0, w1)
+                for pm in (p0[0], p1[0]):
+                    if hasattr(pm, "scale_to_fit_width"):
+                        pm.scale_to_fit_width(target_w)
+                    elif hasattr(pm, "scale") and float(pm.width) > 1e-4:
+                        pm.scale(target_w / float(pm.width))
+        return slot_budget
     if symmetric or has_pairs:
         for c in cols:
             if float(c.width) > slot_budget + 1e-4:
@@ -903,17 +931,32 @@ def divider(
         else:
             rw = float(width)
             rh = float(height) if height is not None else 0.04
-        return Rectangle(width=rw, height=rh, fill_color=eff_color, fill_opacity=eff_op, stroke_width=0)
+        return tag_ui_contrast(
+            Rectangle(width=rw, height=rh, fill_color=eff_color, fill_opacity=eff_op, stroke_width=0),
+            role="divider",
+            check_stroke=True,
+            check_fill=True,
+        )
     if orient.startswith("v"):
         span = float(height) if height is not None else float(width)
-        return Line(
-            UP * (span / 2.0), DOWN * (span / 2.0),
-            color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
+        return tag_ui_contrast(
+            Line(
+                UP * (span / 2.0), DOWN * (span / 2.0),
+                color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
+            ),
+            role="divider",
+            check_stroke=True,
+            check_fill=True,
         )
     span = float(width)
-    return Line(
-        LEFT * (span / 2.0), RIGHT * (span / 2.0),
-        color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
+    return tag_ui_contrast(
+        Line(
+            LEFT * (span / 2.0), RIGHT * (span / 2.0),
+            color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
+        ),
+        role="divider",
+        check_stroke=True,
+        check_fill=True,
     )
 
 
@@ -1116,7 +1159,7 @@ def fitted_rule(
     max_width: float | None = None,
     pad: float = 0.0,
     stroke_width: float = 1.6,
-    opacity: float = 0.45,
+    opacity: float = 0.85,
     style: str = "line",
     height: float = 0.04,
 ):
@@ -1298,7 +1341,7 @@ def takeaway_strip(
         opacity=0.95,
     )
     row = rtl_row(bar, lbl, buff=0.22)
-    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
+    rule = divider(accent, width=width, opacity=0.85, stroke_width=1.6)
     return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
