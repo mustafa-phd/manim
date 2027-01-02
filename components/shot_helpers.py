@@ -1358,13 +1358,17 @@ def _complete_revealed_cue(
         up_to=_scene_now(scene) + 1e-4,
         fg_mobs=mob_list,
     )
-    return _maybe_run_extra_focus_push(
+    elapsed = _maybe_run_extra_focus_push(
         scene,
         cue_key,
         plate_mob,
         fg_mobs=mob_list,
         next_shot_end=next_shot_end,
     )
+    _gap_fn = globals().get("_maybe_dispatch_gap_beats")
+    if callable(_gap_fn):
+        elapsed += _gap_fn(scene, cue_key, plate_mob, mob_list, next_shot_end)
+    return elapsed
 
 
 def _run_budgeted_micro_beats(
@@ -1426,12 +1430,154 @@ def _run_budgeted_micro_beats(
 
 
 def _planned_focus_push_budget(scene) -> float:
-    """Return reserved seconds needed for an active shot's planned camera focus push."""
+    """Return exact reserved seconds needed for an active shot's planned camera focus push."""
     push_spec = getattr(scene, "_active_shot_focus_push", None)
     if not push_spec or not hasattr(scene, "camera_focus_push"):
         return 0.0
+    dt = float(getattr(scene, "frame", 1.0 / 60.0))
     rt = max(0.15, float(push_spec.get("run_time", 0.65)))
-    return (2.0 * rt) if bool(push_spec.get("restore", True)) else rt
+    restore_rt = max(dt, rt * 0.75) if bool(push_spec.get("restore", True)) else 0.0
+    return rt + restore_rt
+
+
+def _allocate_tail_budgets(
+    raw_budget: float | None,
+    *,
+    beats_req: float,
+    focus_req: float,
+    hold_req: float,
+    min_beat_rt: float = 0.20,
+    min_focus_rt: float = 0.20,
+) -> tuple[float | None, float | None, float]:
+    """Proportionally allocate post-reveal tail time across `live_beats`, `focus_push`, and `hold`."""
+    if raw_budget is None:
+        return (beats_req if beats_req > 0.0 else None), (focus_req if focus_req > 0.0 else None), max(0.0, hold_req)
+    avail = max(0.0, float(raw_budget))
+    if beats_req <= 1e-6 and focus_req <= 1e-6:
+        return 0.0, 0.0, min(max(0.0, hold_req), avail)
+    if beats_req <= 1e-6:
+        f_alloc = min(focus_req, avail)
+        return 0.0, f_alloc, min(max(0.0, hold_req), max(0.0, avail - f_alloc))
+    if focus_req <= 1e-6:
+        b_alloc = min(beats_req, avail)
+        return b_alloc, 0.0, min(max(0.0, hold_req), max(0.0, avail - b_alloc))
+    total_active = beats_req + focus_req
+    if avail >= total_active - 1e-6:
+        return beats_req, focus_req, min(max(0.0, hold_req), max(0.0, avail - total_active))
+    b_share = avail * (beats_req / total_active)
+    f_share = avail - b_share
+    if avail >= min_beat_rt + min_focus_rt:
+        if f_share < min_focus_rt:
+            f_share = min_focus_rt
+            b_share = avail - f_share
+        elif b_share < min_beat_rt:
+            b_share = min_beat_rt
+            f_share = avail - b_share
+    return max(0.0, b_share), max(0.0, f_share), 0.0
+
+
+def _plan_mid_shot_gap_dispatch(
+    scene,
+    *,
+    shot_id: str = "",
+    shot_prefix: str | None = None,
+    cues=None,
+    items=None,
+    live_beats=None,
+    live_beats_min_rt: float = 0.25,
+) -> dict | None:
+    """When a shot's post-reveal tail is near-zero, select its largest inter-cue gap for `live_beats`/focus."""
+    has_focus = bool(getattr(scene, "_active_shot_focus_push", None) and hasattr(scene, "camera_focus_push"))
+    if live_beats is None and not has_focus:
+        return None
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not cue_times:
+        return None
+    shot_cues: list[tuple[object, float]] = []
+    prefixes: set[str] = set()
+    if shot_id:
+        p = f"{shot_id}:"
+        shot_cues = sorted(
+            ((k, float(v)) for k, v in cue_times.items() if (isinstance(k, tuple) and k and k[0] == shot_id) or (isinstance(k, str) and k.startswith(p))),
+            key=lambda kv: kv[1],
+        )
+    else:
+        if shot_prefix:
+            prefixes.add(shot_prefix)
+        elif cues:
+            for c in cues:
+                if isinstance(c, str) and "." in c:
+                    prefixes.add(c.split(".", 1)[0] + ".")
+        elif items:
+            for it in items:
+                if isinstance(it, (tuple, list)) and len(it) >= 3 and isinstance(it[2], str) and "." in it[2]:
+                    prefixes.add(it[2].split(".", 1)[0] + ".")
+        if prefixes:
+            shot_cues = sorted(
+                ((k, float(v)) for k, v in cue_times.items() if isinstance(k, str) and any(k.startswith(p) for p in prefixes)),
+                key=lambda kv: kv[1],
+            )
+    if len(shot_cues) < 2:
+        return None
+    last_t = shot_cues[-1][1]
+    consumed_all = {k for k, _ in shot_cues}
+    next_end = _next_shot_boundary(
+        scene, consumed_all, shot_id=shot_id or None, shot_prefixes=prefixes if not shot_id else (),
+    )
+    tail_s = (float(next_end) - last_t) if next_end is not None else 999.0
+    if tail_s >= 0.75:
+        return None
+    best_cue, best_gap = None, 0.0
+    for (ck1, t1), (_ck2, t2) in zip(shot_cues, shot_cues[1:]):
+        gap = t2 - t1
+        if gap > best_gap:
+            best_cue, best_gap = ck1, gap
+    if best_cue is None or best_gap < 0.75:
+        return None
+    return {
+        "after_cue": best_cue,
+        "live_beats": live_beats,
+        "min_beat_rt": live_beats_min_rt,
+        "dispatched_beats": False,
+        "dispatched_focus": False,
+    }
+
+
+def _maybe_dispatch_gap_beats(scene, cue_key, plate_mob, mob_list, next_shot_end: float | None) -> float:
+    """Execute planned mid-shot `live_beats` and/or camera focus push inside the largest inter-cue gap."""
+    plan = getattr(scene, "_mid_shot_gap_dispatch", None)
+    if not isinstance(plan, dict) or next_shot_end is None:
+        return 0.0
+    target = plan.get("after_cue")
+    if cue_key != target and str(cue_key) != str(target):
+        return 0.0
+    avail = max(0.0, float(next_shot_end) - _scene_now(scene))
+    if avail < 0.35:
+        return 0.0
+    elapsed = 0.0
+    beats = plan.get("live_beats") if not plan.get("dispatched_beats") else None
+    focus_req = _planned_focus_push_budget(scene) if not plan.get("dispatched_focus") else 0.0
+    beats_req = 1.2 if beats is not None else 0.0
+    b_alloc, f_alloc, _ = _allocate_tail_budgets(
+        avail, beats_req=beats_req, focus_req=focus_req, hold_req=0.0,
+        min_beat_rt=min(0.20, float(plan.get("min_beat_rt", 0.25))), min_focus_rt=0.20,
+    )
+    if beats is not None and b_alloc and b_alloc >= 0.15:
+        t0 = _scene_now(scene)
+        _run_live_beats(
+            scene, plate_mob, beats, max_budget=b_alloc,
+            min_beat_rt=min(0.15, float(plan.get("min_beat_rt", 0.25))), reserve_focus=False,
+        )
+        elapsed += max(0.0, _scene_now(scene) - t0)
+        plan["dispatched_beats"] = True
+    if focus_req > 0.0 and f_alloc and f_alloc >= 0.15:
+        f_elapsed = _run_in_shot_camera_focus_push(
+            scene, plate_mob, fg_mobs=mob_list, next_shot_end=next_shot_end, allow_defer=True,
+        )
+        if f_elapsed > 1e-4:
+            elapsed += f_elapsed
+            plan["dispatched_focus"] = True
+    return elapsed
 
 
 def _maybe_run_extra_focus_push(
@@ -1770,6 +1916,37 @@ def _reveal_cued_group(scene, plate_mob, group, cue, idx: int, run: float) -> No
         scene.add(mob)
 
 
+def _validate_monotonic_cued_items(scene, items: list, motion_cue: str | None = None) -> None:
+    """Fail fast with ValueError if resolved cue timestamps in `items` / `motion_cue` decrease by >1 frame."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not cue_times:
+        return
+    shot_name = str(getattr(scene, "_current_shot_name", None) or "<cued_shot>")
+    dt = max(float(getattr(scene, "frame", 1.0 / 60.0)), 1.0 / 60.0)
+    tol = dt + 1e-6
+    resolved: list[tuple[str, float]] = []
+    for entry in items:
+        if len(entry) >= 3 and entry[2] and entry[2] in cue_times:
+            resolved.append((str(entry[2]), float(cue_times[entry[2]])))
+    if motion_cue and motion_cue in cue_times:
+        resolved.append((str(motion_cue), float(cue_times[motion_cue])))
+    if len(resolved) < 2:
+        return
+    min_ck, min_t = min(resolved, key=lambda pair: pair[1])
+    first_ck, first_t = resolved[0]
+    if first_t > min_t + tol:
+        raise ValueError(
+            f"{shot_name}: first cued item {first_ck!r} ({first_t:.3f}s) is later than "
+            f"earliest cue {min_ck!r} ({min_t:.3f}s)"
+        )
+    for (prev_ck, prev_t), (cur_ck, cur_t) in zip(resolved, resolved[1:]):
+        if cur_t < prev_t - tol:
+            raise ValueError(
+                f"{shot_name}: non-monotonic cued item order {prev_ck!r} ({prev_t:.3f}s) -> "
+                f"{cur_ck!r} ({cur_t:.3f}s)"
+            )
+
+
 def _reveal_cued_body(
     scene,
     plate_mob,
@@ -1781,6 +1958,7 @@ def _reveal_cued_body(
     attached_ids: set[int] | None = None,
 ):
     """Execute grouped word-cued reveals for `mode='cued'`."""
+    _validate_monotonic_cued_items(scene, items, motion_cue=motion_cue)
     plate_mob.scale(1.06)
     first_cue = items[0][2] if items else None
     cue_times = getattr(scene, "cue_times", None)
@@ -1940,83 +2118,149 @@ def _reveal_graph_body(
     return list(chunks), consumed, remaining, next_end
 
 
+def _linear_step_default_rt(kind: str) -> float:
+    if kind == "write":
+        return 0.8
+    if kind in ("sweep", "count"):
+        return 1.15
+    if kind == "create":
+        return 0.9
+    if kind == "pop":
+        return 0.45
+    return 0.6
+
+
+def _partition_linear_segments(steps: list, shot_cues: list, cue_idx: int, cue_times: dict) -> tuple[list[tuple[str | None, list]], int]:
+    """Partition active linear steps into cue-anchored segments, grouping uncued overflow steps."""
+    segments: list[tuple[str | None, list]] = []
+    idx = cue_idx
+    for step in steps:
+        kind = step[1]
+        if kind == "dim":
+            continue
+        explicit = step[2] if (len(step) > 2 and kind != "sweep" and isinstance(step[2], str)) else None
+        if explicit and explicit in cue_times:
+            segments.append((explicit, [step]))
+        elif idx < len(shot_cues):
+            segments.append((shot_cues[idx][0], [step]))
+            idx += 1
+        elif segments:
+            segments[-1][1].append(step)
+        else:
+            segments.append((None, [step]))
+    return segments, idx
+
+
+def _play_linear_concurrent_segment(scene, plate_mob, seg_steps: list, seg_budget: float, seg_cue: str | None) -> None:
+    """Schedule uncued overflow linear steps as a staggered concurrent `LaggedStart` inside `seg_budget`."""
+    dt = float(getattr(scene, "frame", 1.0 / 60.0))
+    total_rt = max(dt, float(seg_budget))
+    anims, snaps = [], []
+    per_rt = max(0.20, total_rt * 0.65)
+    for step in seg_steps:
+        mob, kind = step[0], step[1]
+        mob.set_z_index(10)
+        if kind == "write":
+            ts = cue_word_timestamps(scene, mob, seg_cue, per_rt)
+            anims.append(write_rtl(mob, word_timestamps=ts, total_duration=per_rt))
+        else:
+            if kind in ("sweep", "count"):
+                scene.add(mob)
+            else:
+                snaps.append(_snapshot_family_opacity(mob))
+            step_anim, _rf = _build_step_reveal_anim(mob, kind, mode="linear", extra_target=step[2] if (kind == "sweep" and len(step) > 2) else None)
+            anims.append(step_anim)
+    lag = min(0.35, max(0.10, 0.55 / max(1, len(anims))))
+    scene.play(
+        LaggedStart(*anims, lag_ratio=lag, run_time=total_rt),
+        plate_mob.animate.scale(1.0 + 0.006 * max(0.3, total_rt)),
+        run_time=total_rt,
+        rate_func=EASE.enter,
+    )
+    for snap in snaps:
+        _restore_family_opacity(snap, True)
+
+
 def _reveal_linear_body(
     scene, plate_mob, head, steps: list, *, cues=None,
     shot_prefix: str | None = None, fg_motion=None, attached_ids: set[int] | None = None,
+    has_live_beats: bool = False,
 ):
-    """Execute linear kinetic step reveals for `mode='linear'`."""
+    """Execute window-bounded linear kinetic step reveals for `mode='linear'`."""
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
     cue_times, consumed, cue_idx = getattr(scene, "cue_times", None) or {}, _scene_consumed_cues(scene), 0
+    prefixes = {shot_prefix} if shot_prefix else {k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k}
+    if not prefixes:
+        m_pref = re.match(r"^([sS]\d+(?:[a-z]\d?)?)", str(getattr(scene, "_current_shot_name", "") or ""))
+        if m_pref:
+            prefixes.add(f"{m_pref.group(1).lower()}.")
 
-    first_ck, first_t = None, None
-    lead_rt = 1.05 if head.width > 0.1 else 0.55
-    if head.width > 0.1:
-        if shot_cues:
-            first_ck, first_t = shot_cues[0]
-    else:
+    first_ck, first_t = (shot_cues[0] if shot_cues else (None, None))
+    if head.width <= 0.1:
         for step in steps:
-            if step[1] == "dim":
-                continue
-            sc = step[2] if (len(step) > 2 and step[1] != "sweep" and isinstance(step[2], str)) else None
-            if sc and sc in cue_times:
-                first_ck, first_t = sc, float(cue_times[sc])
-            elif shot_cues:
-                first_ck, first_t = shot_cues[0]
-            break
+            if step[1] != "dim":
+                sc = step[2] if (len(step) > 2 and step[1] != "sweep" and isinstance(step[2], str)) else None
+                if sc and sc in cue_times:
+                    first_ck, first_t = sc, float(cue_times[sc])
+                break
     plate_mob.scale(1.07)
-    _reveal_shot_prelude(scene, plate_mob, first_t, lead_rt, cue_key=first_ck, use_crossfade=False, transition_rt=0.55)
-
-    def _linear_next_bound(step_idx: int) -> float | None:
-        for nxt_step in steps[step_idx + 1:]:
-            if nxt_step[1] == "dim":
-                continue
-            nxt_sc = nxt_step[2] if (len(nxt_step) > 2 and nxt_step[1] != "sweep" and isinstance(nxt_step[2], str)) else None
-            if nxt_sc and nxt_sc in cue_times and float(cue_times[nxt_sc]) > _scene_now(scene):
-                return float(cue_times[nxt_sc])
-            break
-        if cue_idx < len(shot_cues) and float(shot_cues[cue_idx][1]) > _scene_now(scene):
-            return float(shot_cues[cue_idx][1])
-        return _next_shot_boundary(scene, consumed, shot_prefixes=(shot_prefix,) if shot_prefix else None)
+    _reveal_shot_prelude(scene, plate_mob, first_t, 0.55, cue_key=first_ck, use_crossfade=False, transition_rt=0.55)
+    shot_end = _next_shot_boundary(scene, consumed, shot_prefixes=prefixes)
+    tail_req = _planned_focus_push_budget(scene) + (0.60 if has_live_beats else 0.0)
+    win_dur = (float(shot_end) - _scene_now(scene)) if shot_end is not None else None
+    tail_reserve = min(tail_req, max(0.0, win_dur * 0.34)) if (win_dur is not None and tail_req > 0.0) else 0.0
+    reveal_deadline = (float(shot_end) - tail_reserve) if shot_end is not None else None
 
     if head.width > 0.1:
-        scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5, rate_func=EASE.standard)
         head_ck = None
         if cue_idx < len(shot_cues):
             head_ck, cue_idx = _advance_cue_slot(scene, plate_mob, shot_cues, cue_idx, consumed, [head])
-        _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=1.1, cap_rt=1.2)
-        _complete_revealed_cue(scene, head_ck, [head], plate_mob, consumed=consumed, head=head, next_shot_end=_linear_next_bound(-1))
+        head_cap = 1.1
+        if reveal_deadline is not None:
+            rem_h = max(0.25, reveal_deadline - _scene_now(scene))
+            head_cap = min(head_cap, rem_h * 0.32 if steps else rem_h * 0.85)
+        scene.play(plate_mob.animate.scale(1 / 1.07), run_time=min(0.35, max(0.12, head_cap * 0.4)), rate_func=EASE.standard)
+        _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=min(0.85, head_cap), cap_rt=head_cap, minimum=min(0.25, head_cap))
+        next_h = float(shot_cues[cue_idx][1]) if cue_idx < len(shot_cues) else shot_end
+        _complete_revealed_cue(scene, head_ck, [head], plate_mob, consumed=consumed, head=head, next_shot_end=next_h)
 
+    segments, cue_idx = _partition_linear_segments(steps, shot_cues, cue_idx, cue_times)
     mobs: list = []
-    for s_idx, step in enumerate(steps):
-        mob, kind = step[0], step[1]
-        if kind == "dim":
-            continue
-        step_cue = step[2] if (len(step) > 2 and kind != "sweep" and isinstance(step[2], str)) else None
-        if step_cue and step_cue in cue_times:
-            _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[step_cue]), fg_mobs=[mob])
-            _kinetic_wait_until(scene, plate_mob, float(cue_times[step_cue]), cue_key=step_cue)
-            consumed.add(step_cue)
-        elif cue_idx < len(shot_cues):
-            step_cue, cue_idx = _advance_cue_slot(scene, plate_mob, shot_cues, cue_idx, consumed, [mob])
-
-        mob.set_z_index(10)
-        if kind == "write":
-            step_rt = _cue_run_time(scene, step_cue, 0.8)
-            reveal_text(scene, mob, run_time=step_rt, plate_mob=plate_mob, word_timestamps=cue_word_timestamps(scene, mob, step_cue, step_rt))
+    dt = float(getattr(scene, "frame", 1.0 / 60.0))
+    for s_idx, (seg_cue, seg_steps) in enumerate(segments):
+        if seg_cue and seg_cue in cue_times:
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[seg_cue]), fg_mobs=[s[0] for s in seg_steps])
+            _kinetic_wait_until(scene, plate_mob, float(cue_times[seg_cue]), cue_key=seg_cue)
+            consumed.add(seg_cue)
+        nxt_cue = segments[s_idx + 1][0] if s_idx + 1 < len(segments) else None
+        seg_end = float(cue_times[nxt_cue]) if (nxt_cue and nxt_cue in cue_times) else reveal_deadline
+        seg_budget = max(0.20, seg_end - _scene_now(scene)) if seg_end is not None else None
+        seq_need = sum(_linear_step_default_rt(s[1]) for s in seg_steps)
+        if len(seg_steps) > 1 and seg_budget is not None and seq_need > seg_budget + 1e-4:
+            _play_linear_concurrent_segment(scene, plate_mob, seg_steps, seg_budget, seg_cue)
         else:
-            default_rt = 1.15 if kind in ("sweep", "count") else (0.9 if kind == "create" else (0.45 if kind == "pop" else 0.6))
-            step_rt = _cue_run_time(scene, step_cue, default_rt)
-            opacity_snap = None if kind in ("sweep", "count") else _snapshot_family_opacity(mob)
-            if kind in ("sweep", "count"):
-                scene.add(mob)
-            step_anim, step_rf = _build_step_reveal_anim(mob, kind, mode="linear", extra_target=step[2] if (kind == "sweep" and len(step) > 2) else None)
-            scene.play(step_anim, plate_mob.animate.scale(1.0 + 0.006 * max(0.3, step_rt)), run_time=step_rt, rate_func=step_rf)
-            if opacity_snap:
-                _restore_family_opacity(opacity_snap, True)
-        mobs.append(mob)
+            per_budget = (seg_budget / max(1, len(seg_steps))) if seg_budget is not None else None
+            for step in seg_steps:
+                mob, kind = step[0], step[1]
+                mob.set_z_index(10)
+                step_rt = _cue_run_time(scene, seg_cue, _linear_step_default_rt(kind))
+                if per_budget is not None:
+                    step_rt = min(step_rt, max(dt, float(per_budget)))
+                if kind == "write":
+                    reveal_text(scene, mob, run_time=step_rt, plate_mob=plate_mob, word_timestamps=cue_word_timestamps(scene, mob, seg_cue, step_rt))
+                else:
+                    opacity_snap = None if kind in ("sweep", "count") else _snapshot_family_opacity(mob)
+                    if kind in ("sweep", "count"):
+                        scene.add(mob)
+                    step_anim, step_rf = _build_step_reveal_anim(mob, kind, mode="linear", extra_target=step[2] if (kind == "sweep" and len(step) > 2) else None)
+                    scene.play(step_anim, plate_mob.animate.scale(1.0 + 0.006 * max(0.3, step_rt)), run_time=step_rt, rate_func=step_rf)
+                    if opacity_snap:
+                        _restore_family_opacity(opacity_snap, True)
+        seg_mobs = [s[0] for s in seg_steps]
+        mobs.extend(seg_mobs)
         _complete_revealed_cue(
-            scene, step_cue, [mob], plate_mob, consumed=consumed, fg_motion=fg_motion,
-            head=head, attached_ids=attached_ids, next_shot_end=_linear_next_bound(s_idx),
+            scene, seg_cue, seg_mobs, plate_mob, consumed=consumed, fg_motion=fg_motion,
+            head=head, attached_ids=attached_ids, next_shot_end=seg_end if seg_end is not None else shot_end,
         )
 
     remaining, next_end = _finalize_reveal_boundary(scene, consumed, shot_prefix=shot_prefix, shot_cues=shot_cues, cue_idx=cue_idx)
@@ -2214,8 +2458,19 @@ def _cine_engine(
 
     prev_rehook_badges = getattr(scene, "_shot_rehook_badges", None)
     prev_owner_id = getattr(scene, "_active_shot_owner_id", None)
+    prev_gap_plan = getattr(scene, "_mid_shot_gap_dispatch", None)
     scene._shot_rehook_badges = []
     scene._active_shot_owner_id = shot_id or (shot_prefix.rstrip(".") if shot_prefix else "") or getattr(scene, "_current_shot_name", None)
+    _plan_fn = globals().get("_plan_mid_shot_gap_dispatch")
+    gap_plan = (
+        None
+        if (mode == "custom" or not callable(_plan_fn))
+        else _plan_fn(
+            scene, shot_id=shot_id, shot_prefix=shot_prefix, cues=cues, items=items,
+            live_beats=live_beats, live_beats_min_rt=live_beats_min_rt,
+        )
+    )
+    scene._mid_shot_gap_dispatch = gap_plan
     try:
         if mode == "custom":
             _reveal_custom_body(scene, plate_mob, head, items, begin_cue=begin_cue, end_cue=end_cue, animate_fn=animate_fn, hud_mobs=hud_mobs, fg_motion=fg_motion)
@@ -2229,7 +2484,7 @@ def _cine_engine(
             mobs, consumed, remaining, next_end = _reveal_cued_body(scene, plate_mob, items, motion=motion, motion_cue=motion_cue, fg_motion=fg_motion, attached_ids=attached_ids)
             eff_hold = 0.9 if hold is None else hold
         elif mode == "linear":
-            mobs, consumed, remaining, next_end = _reveal_linear_body(scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix, fg_motion=fg_motion, attached_ids=attached_ids)
+            mobs, consumed, remaining, next_end = _reveal_linear_body(scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix, fg_motion=fg_motion, attached_ids=attached_ids, has_live_beats=live_beats is not None)
             eff_hold = (0.0 if (live_beats is not None and not remaining) else 0.85) if hold is None else hold
         else:
             mobs, consumed, remaining, next_end = _reveal_graph_body(scene, plate_mob, head, items, motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion, head_cue=head_cue, fg_motion=fg_motion, attached_ids=attached_ids)
@@ -2237,7 +2492,7 @@ def _cine_engine(
 
         spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob, head=head, attached_ids=attached_ids)
         all_mobs = [*mobs, *spawned] if spawned else list(mobs)
-        if live_beats is not None:
+        if live_beats is not None and not (isinstance(gap_plan, dict) and gap_plan.get("dispatched_beats")):
             _run_live_beats(scene, plate_mob, live_beats, max_budget=live_beats_max_budget, min_beat_rt=live_beats_min_rt)
         _run_budgeted_micro_beats(scene, remaining, mobs if mode == "linear" else all_mobs, plate_mob, consumed, next_shot_end=next_end)
         fg_items = [*([head] if head is not None else []), *all_mobs]
@@ -2248,6 +2503,7 @@ def _cine_engine(
     finally:
         scene._shot_rehook_badges = prev_rehook_badges
         scene._active_shot_owner_id = prev_owner_id
+        scene._mid_shot_gap_dispatch = prev_gap_plan
 
 
 def show_shot(
@@ -2318,13 +2574,9 @@ def _run_live_beats(
     *,
     max_budget: float | None = None,
     min_beat_rt: float = 0.25,
+    reserve_focus: bool = True,
 ) -> None:
-    """Execute budgeted live beats inside `_cine_engine` under `ShotMotionController.suspended_targets`.
-
-    Skips only the beat loop when `beats` is empty or remaining budget is below `min_beat_rt`,
-    leaving foreground motion attachment, spawned packet ownership, camera focus pushes, and
-    `store_shot` intact in the caller.
-    """
+    """Execute proportionally budgeted live beats inside `_cine_engine` under `ShotMotionController.suspended_targets`."""
     resolved = beats() if callable(beats) else beats
     valid_beats = []
     for anims, rt, rf in resolved:
@@ -2334,15 +2586,21 @@ def _run_live_beats(
     if not valid_beats:
         return
 
-    budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
-    if budget is not None:
-        focus_reserve = _planned_focus_push_budget(scene)
-        if focus_reserve > 0.0:
-            budget = max(0.0, budget - focus_reserve)
-        floor_rt = max(0.05, float(min_beat_rt))
-        if budget < floor_rt:
-            return
+    raw_budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
+    if raw_budget is not None:
         total_req = sum(rt for _, rt, _ in valid_beats)
+        focus_req = _planned_focus_push_budget(scene) if reserve_focus else 0.0
+        floor_rt = max(0.05, min(float(min_beat_rt), 0.20))
+        _alloc_fn = globals().get("_allocate_tail_budgets")
+        if callable(_alloc_fn):
+            budget, _focus_share, _hold_share = _alloc_fn(
+                raw_budget, beats_req=total_req, focus_req=focus_req, hold_req=0.0,
+                min_beat_rt=floor_rt, min_focus_rt=0.20 if focus_req > 0.0 else 0.0,
+            )
+        else:
+            budget = raw_budget
+        if budget is None or budget < 0.05:
+            return
         if total_req > budget + 1e-6:
             scale = budget / total_req
             if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
@@ -2365,7 +2623,7 @@ def _run_live_beats(
     ctrl = get_shot_motion_controller(scene)
     for valid, rt, rf in valid_beats:
         anims_to_play = list(valid)
-        if plate_mob is not None and not getattr(plate_mob, "updaters", None):
+        if plate_mob is not None and hasattr(plate_mob, "animate") and not getattr(plate_mob, "updaters", None):
             anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
         beat_targets = _extract_animation_targets(anims_to_play)
         with ctrl.suspended_targets(beat_targets):

@@ -5999,8 +5999,11 @@ def test_dual_contrast_tokens_linter_pulse_and_rtl_builders(framelinter_helpers,
     assert p0.height == pytest.approx(p1.height, rel=1e-4)
 
 
-def test_plinth_3d_accepts_bg_and_towers_3d_rtl_runs():
+@pytest.mark.requires_numpy
+@pytest.mark.requires_manim
+def test_plinth_3d_accepts_bg_and_towers_3d_rtl_runs(np_mod):
     """plinth_3d() must accept keyword-only bg= so towers_3d_rtl(..., bg=C.BG) never raises TypeError."""
+    _ = np_mod
     from components.charts import towers_3d_rtl
     from components.three_d import plinth_3d
     from components.tokens import C
@@ -6016,6 +6019,112 @@ def test_plinth_3d_accepts_bg_and_towers_3d_rtl_runs():
         bg=C.BG,
     )
     assert len(grp.submobjects) >= 2
+
+
+def _exec_shot_helpers(repo_ast_cache, fn_names):
+    import ast
+    import re
+    from components import cues as cues_mod
+
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    sh_funcs = {n.name: n for n in ast.walk(sh_tree) if isinstance(n, ast.FunctionDef)}
+    ns = {
+        "re": re,
+        "_scene_now": cues_mod._scene_now,
+        "_chapter_end_time": cues_mod._chapter_end_time,
+        "_next_shot_boundary": cues_mod._next_shot_boundary,
+        "_SHOT_OWNER_KEY_RE": re.compile(r"^([sS]\d+[a-z]?)[.:].+"),
+        "_SHOT_OWNER_NAME_RE": re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)"),
+    }
+    for name in fn_names:
+        mod = ast.Module(body=[sh_funcs[name]], type_ignores=[])
+        exec(compile(mod, "components/shot_helpers.py", "exec"), ns)
+    return ns
+
+
+def test_cued_monotonic_validation_and_ch06_bridge_cues(repo_ast_cache):
+    """Verify _validate_monotonic_cued_items fails fast and CH06 s37 cues hold cleanly to 52.39s."""
+    import ast
+    import re
+    import types
+    from components import cues as cues_mod
+
+    sh_ns = _exec_shot_helpers(
+        repo_ast_cache,
+        (
+            "_extract_cue_shot_owner",
+            "_active_shot_owner",
+            "_finalize_reveal_boundary",
+            "_validate_monotonic_cued_items",
+        ),
+    )
+    sc = types.SimpleNamespace(
+        _current_shot_name="S40Test",
+        frame=1.0 / 60.0,
+        cue_times={"s40.a": 10.0, "s40.b": 15.0, "s40.c": 20.0},
+    )
+    sh_ns["_validate_monotonic_cued_items"](sc, [(None, "right", "s40.a"), (None, "up", "s40.b")], motion_cue="s40.c")
+    with pytest.raises(ValueError, match="S40Test"):
+        sh_ns["_validate_monotonic_cued_items"](sc, [(None, "right", "s40.b"), (None, "up", "s40.a")])
+    with pytest.raises(ValueError, match="S40Test"):
+        sh_ns["_validate_monotonic_cued_items"](
+            sc, [(None, "right", "s40.a"), (None, "up", "s40.c")], motion_cue="s40.b"
+        )
+
+    drivers_tree = repo_ast_cache.get_tree(REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py")
+    key_re = re.compile(r"^(?:[sS]\d+(?:[a-z]\d?)?[.:]|rehook\.|cta\.)")
+    ch06_cues = {}
+    for node in drivers_tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if re.match(r"^CH\d+_WORD_CUES$", name):
+                rows = ast.literal_eval(node.value)
+                for ck, _w, t_s in rows:
+                    assert key_re.match(str(ck)), f"Unrecognized cue prefix in {name}: {ck!r}"
+                    if name == "CH06_WORD_CUES":
+                        ch06_cues[str(ck)] = float(t_s)
+    sc6 = types.SimpleNamespace(now=44.54, cue_times=ch06_cues, _pending_visual_rehooks=[])
+    consumed6 = {k for k, t in ch06_cues.items() if t <= 44.54 + 1e-6}
+    rem6, next_end6 = sh_ns["_finalize_reveal_boundary"](sc6, consumed6, shot_prefixes={"s37."})
+    assert next_end6 == pytest.approx(52.39, abs=1e-3)
+    rem_keys = [k for k, _ in rem6]
+    assert "s37.invention" in rem_keys and "s37.non_binding" in rem_keys
+    end_t = cues_mod._chapter_end_time(
+        types.SimpleNamespace(t0=0.0, audio_duration=60.0, _final_shot_outro_reserve_s=1.05)
+    )
+    assert end_t == pytest.approx(58.95)
+
+
+def test_linear_scheduler_tail_allocator_and_gap_dispatch(repo_ast_cache):
+    """Verify proportional tail allocation, inter-cue gap dispatch, and linear segment partitioning."""
+    import types
+
+    sh_ns = _exec_shot_helpers(
+        repo_ast_cache,
+        (
+            "_planned_focus_push_budget",
+            "_allocate_tail_budgets",
+            "_plan_mid_shot_gap_dispatch",
+            "_partition_linear_segments",
+        ),
+    )
+    b_alloc, f_alloc, h_alloc = sh_ns["_allocate_tail_budgets"](
+        1.00, beats_req=1.50, focus_req=1.14, hold_req=0.85, min_beat_rt=0.20, min_focus_rt=0.20
+    )
+    assert b_alloc > 0.20 and f_alloc > 0.20 and abs((b_alloc + f_alloc) - 1.00) < 1e-6 and h_alloc == 0.0
+
+    sc_gap = types.SimpleNamespace(
+        now=10.0,
+        cue_times={"S12:نيسان": 10.0, "S12:ألف": 14.5, "S12:اليوم": 16.0, "S13:next": 16.03},
+        _active_shot_focus_push={"run_time": 0.65, "restore": True},
+        camera_focus_push=lambda **_kw: {"elapsed_s": 0.5},
+    )
+    plan = sh_ns["_plan_mid_shot_gap_dispatch"](sc_gap, shot_id="S12", live_beats=lambda: [])
+    assert plan is not None and plan["after_cue"] == "S12:نيسان"
+
+    steps = [(object(), "grow"), (object(), "pop"), (object(), "rise"), (object(), "write")]
+    segs, idx = sh_ns["_partition_linear_segments"](steps, [("s92.a", 1.0)], 0, {"s92.a": 1.0})
+    assert idx == 1 and len(segs) == 1 and segs[0][0] == "s92.a" and len(segs[0][1]) == 4
 
 
 

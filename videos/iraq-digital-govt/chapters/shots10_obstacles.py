@@ -1136,7 +1136,7 @@ class S81eQiMerchantChannels(ShotScene):
             ).arrange_in_grid(rows=2, cols=2, buff=0.11).match_x(q_frame).match_y(q_frame)
             return VGroup(q_frame, q_grid)
         return smartphone_mockup(
-            width=0.78, height=1.68, accent=accent, status_color=accent, icon_name=None, show_bio_header=False,
+            width=0.70, height=1.50, accent=accent, status_color=accent, icon_name=None, show_bio_header=False,
             show_qr=True, show_chip=True, show_bars=True, bar_values=((0.84, accent), (0.58, GOLD)),
             show_scan_arc=False, show_status_chrome=False,
         )
@@ -1153,36 +1153,36 @@ class S81eQiMerchantChannels(ShotScene):
         device_kind: str,
         allow_latin: bool = False,
     ) -> tuple[Group, VMobject]:
-        h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.15, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+        h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.35, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
         brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=True, buff=0.20)
         dev_mob = cls._channel_device(device_kind, accent)
 
-        bar_w = 4.25
+        bar_w = 4.55
         track = block_3d(bar_w, 0.14, 0.10, C.PANEL_SURFACE, fill_opacity=0.95, tilt_deg=(10, 0))
         fill = block_3d(max(0.26, bar_w * bar_frac), 0.14, 0.14, accent, fill_opacity=0.96, tilt_deg=(10, 0))
         fill.align_to(track, RIGHT).match_y(track)
         bar_grp = VGroup(track, fill)
 
-        txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.14, aligned_edge=RIGHT)
+        txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.12, aligned_edge=RIGHT)
         bar_grp.align_to(txt_and_bar, RIGHT)
-        dev_slot = Rectangle(width=1.12, height=1.68, fill_opacity=0, stroke_opacity=0)
+        dev_slot = Rectangle(width=1.08, height=1.28, fill_opacity=0, stroke_opacity=0)
         dev_mob.match_x(dev_slot).match_y(dev_slot)
-        right_inner = rtl_row(Group(dev_slot, dev_mob), txt_and_bar, buff=0.24, aligned_edge=ORIGIN)
-        brand_slot = Rectangle(width=5.85, height=1.68, fill_opacity=0, stroke_opacity=0)
+        right_inner = rtl_row(Group(dev_slot, dev_mob), txt_and_bar, buff=0.22, aligned_edge=ORIGIN)
+        brand_slot = Rectangle(width=6.05, height=1.28, fill_opacity=0, stroke_opacity=0)
         right_inner.align_to(brand_slot, RIGHT).match_y(brand_slot)
         right_cell = Group(brand_slot, right_inner)
 
         rate_mobs = [
-            ar_body_line(txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.35, alignment="RIGHT", strict_single_line=True)
+            ar_body_line(txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
             for txt in rate_lines
         ]
         rate_inner = rtl_stack(*rate_mobs, buff=0.08, aligned_edge=RIGHT)
-        rate_slot = Rectangle(width=4.35, height=1.08, fill_opacity=0, stroke_opacity=0)
+        rate_slot = Rectangle(width=4.65, height=1.04, fill_opacity=0, stroke_opacity=0)
         rate_inner.align_to(rate_slot, RIGHT).match_y(rate_slot)
         left_cell = Group(rate_slot, rate_inner)
 
-        vsep = divider(color=C.BORDER, height=0.96, orientation="v", stroke_width=1.4, opacity=0.85)
-        return split_columns(right_cell, left_cell, buff=0.44, aligned_edge=ORIGIN, divider=vsep), fill
+        vsep = divider(color=C.BORDER, height=0.92, orientation="v", stroke_width=1.4, opacity=0.85)
+        return split_columns(right_cell, left_cell, buff=0.38, aligned_edge=ORIGIN, divider=vsep), fill
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.40, tint=0.50)
@@ -1195,10 +1195,10 @@ class S81eQiMerchantChannels(ShotScene):
         r2, b2 = self._channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg", device_kind="qr")
         r3, b3 = self._channel_row("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], C.SKY_TINT, 0.92, logo_file="superqi.png", device_kind="phone", allow_latin=True)
 
-        h1 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.85)
-        h2 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.85)
+        h1 = divider(color=GOLD, width=11.15, stroke_width=1.8, opacity=0.85)
+        h2 = divider(color=GOLD, width=11.15, stroke_width=1.8, opacity=0.85)
         table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14, aligned_edge=RIGHT)
-        grid.place_in_body(table, header_mob=hdr, gap=0.28)
+        grid.place_in_body(table, header_mob=hdr, gap=0.18, fill_safe_width=True)
 
         cine(
             self, p, hdr, [r1, h1, r2, h2, r3],
@@ -1209,25 +1209,24 @@ class S81eQiMerchantChannels(ShotScene):
 
 
 class S82EcommerceSystem(ShotScene):
-    """Interactive WooCommerce & Shopify Storefront Mockup (RIGHT) wired to 4 live regulatory circuit rails (LEFT)."""
+    """E-Commerce Regulation No. 4 (2025) & Merchant Platform (منصة التاجر) wired to 4 live regulatory circuit rails."""
 
     @staticmethod
     def _build_storefront_and_reg_rows():
-        woo_lbl = ar_title("WooCommerce", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
-        woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
-        shop_lbl = ar_title("Shopify", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
-        shop_logo = load_brand_icon("shopify", C.BRAND_SHOPIFY, bg=C.PANEL_DARK)
-        shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
+        plat_title = ar_title("منصة التاجر", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.30, alignment="RIGHT", strict_single_line=True)
+        plat_ic = load_icon("shop", height=0.44, color=C.GOLD_LIGHT, bg=C.PANEL_DARK)
+        plat_hdr = rtl_row(plat_ic, plat_title, buff=0.16, aligned_edge=ORIGIN)
+        plat_sub = ar_body_line("نظام رقم 4 لسنة 2025", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.30, alignment="RIGHT", strict_single_line=True)
 
         tiles = Group(*[
             Group(
-                b := RoundedRectangle(corner_radius=0.08, width=1.24, height=0.72, fill_color=col, fill_opacity=0.22, stroke_color=col, stroke_width=2.0),
+                b := RoundedRectangle(corner_radius=0.08, width=1.24, height=0.76, fill_color=col, fill_opacity=0.22, stroke_color=col, stroke_width=2.0),
                 Group(load_icon(ico, height=0.30, color=col, bg=C.PANEL_DARK), Line(LEFT * 0.34, RIGHT * 0.34, color=col, stroke_width=3.0, stroke_opacity=0.82)).arrange(DOWN, buff=0.08).match_x(b).match_y(b),
             )
-            for col, ico in ((TEAL, "bag-check-fill"), (SKY, "credit-card-2-front-fill"), (GOLD, "box-seam-fill"))
+            for col, ico in ((TEAL, "file-earmark-check-fill"), (SKY, "shield-check"), (GOLD, "database-lock"))
         ]).arrange(RIGHT, buff=0.20)
-        checkout_bar = block_3d(4.16, 0.24, 0.16, TEAL, fill_opacity=0.90, tilt_deg=(8, 0))
-        win_body = Group(woo_lockup, shop_lockup, tiles, checkout_bar).arrange(DOWN, buff=0.22)
+        compliance_bar = block_3d(4.16, 0.24, 0.16, TEAL, fill_opacity=0.90, tilt_deg=(8, 0))
+        win_body = Group(plat_hdr, plat_sub, tiles, compliance_bar).arrange(DOWN, buff=0.22)
         storefront = browser_screen_mockup(
             width=5.28, accent=TEAL, content_mob=win_body, show_controls=True, show_url_bar=True, bg=C.BG,
         )

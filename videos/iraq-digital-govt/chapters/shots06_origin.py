@@ -16,11 +16,10 @@ from episode_facts import (
     EPISODE_FACTS,
     PARLIAMENT_VOTE_DATE_AR,
     STUDY_START_APPROX_DATE_AR,
-    STUDY_START_APPROX_LABEL_AR,
 )
 from manim import (
     DOWN, LEFT, ORIGIN, RIGHT, UP,
-    Circle, Circumscribe, DashedLine, Dot, Flash, Group, Indicate, LaggedStart,
+    Circle, Circumscribe, Dot, Flash, Group, Indicate, LaggedStart,
     Line, Rectangle, RoundedRectangle, ShowPassingFlash, VGroup, Wiggle,
 )
 
@@ -190,21 +189,22 @@ class S37Timeline(ShotScene):
         from components.three_d import plinth_3d, tower_3d
 
         milestones = [
-            (STUDY_START_APPROX_DATE_AR, STUDY_START_APPROX_LABEL_AR, GOLD, C.GOLD_LIGHT, 0.78, "file-earmark-text-fill"),
-            ("أيلول 2025", "نهاية المستشارية", TEAL, C.TEAL_LIGHT, 1.12, "briefcase-fill"),
-            ("حزيران 2026", "دراسة الجدوى", SKY, C.SKY_TINT, 1.48, "clipboard-data-fill"),
-            (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", GOLD, C.GOLD_LIGHT, 1.88, "bank2"),
+            (PARLIAMENT_VOTE_DATE_AR, "قرار 76 و590", GOLD, C.GOLD_LIGHT, 0.82, "file-earmark-text-fill"),
+            ("13 كانون الأول", "رد دعوى المصلحة", CORAL, C.CORAL_TINT, 1.16, "shield-exclamation"),
+            ("المادة 86", "تشكيل الوزارات بقانون", SKY, C.SKY_TINT, 1.50, "bank2"),
+            (STUDY_START_APPROX_DATE_AR, "3 أشهر بلا بداية", TEAL, C.TEAL_LIGHT, 1.84, "calendar-x-fill"),
         ]
-        slot_widths = (2.66, 2.74, 2.44, 3.28)
-        slot_w = slot_widths[0]
+        slot_gap = 0.24
+        slot_w = (11.38 - 3.0 * slot_gap) / 4.0
+        slot_widths = (slot_w, slot_w, slot_w, slot_w)
         slot_anchors = VGroup(*[
             Rectangle(width=sw, height=0.02, fill_opacity=0.0, stroke_opacity=0.0)
             for sw in slot_widths
-        ]).arrange(LEFT, buff=0.0)
+        ]).arrange(LEFT, buff=slot_gap)
 
         cols, pedestals, beacons = [], [], []
         for idx, (date_txt, label_txt, accent, txt_col, pillar_h, icon_name) in enumerate(milestones):
-            cap_max_w = slot_widths[idx] - 0.12
+            cap_max_w = slot_w - 0.16
             pillar = tower_3d(
                 height=pillar_h, width=0.72, depth=0.38, color=accent,
                 accent=C.GOLD_LIGHT if accent == GOLD else accent,
@@ -249,7 +249,7 @@ class S37Timeline(ShotScene):
             scrims=(("top", 0.90, 0.55), ("bottom", 0.90, 0.55)), glow=(0.5, 0.70, (255, 170, 70), 18),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("مسار تأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone("الأساس القانوني للتأسيس", accent=GOLD, title_size=SIZE.main_title)
         full_stage, conduit, cols, pedestals, beacons = self._build_milestone_stage()
         grid.place_in_body(full_stage, header_mob=hdr, gap=0.24, fill_safe_width=True)
         ry = float(cols[0].base.get_center()[1])
@@ -276,67 +276,48 @@ class S37Timeline(ShotScene):
 
 
 class S38Overlap(ShotScene):
-    """Interactive RTL Dual-Track Gantt Scheduler with animated overlap scanner beam (4-5 months)."""
+    """RTL 3-Track Study Timeline Comparison: conflicting accounts (17-18 months vs >1 year vs 3 stages)."""
 
     def _build_tracks(self, track_w: float = 11.10):
-        t1_lbl = ar_title("مستشارية الدراجي", size=SIZE.h2, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        t1_date = ar_body_line("← حتى 9/2025", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
-        t1_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
-        t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
-        t1_fill.align_to(t1_bg, RIGHT)
-        t1_end_dot = Dot(radius=0.07, color=C.BG_DEEP, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
-        t1_head = VGroup(t1_lbl, t1_date)
-        t1_lbl.align_to(t1_bg, RIGHT)
-        t1_date.align_to(t1_bg, LEFT)
-        t1_head.next_to(t1_bg, UP, buff=0.16)
-        track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
+        def _track_row(title: str, tag: str, frac: float, col: str, tag_col: str, align_edge):
+            lbl = ar_title(title, size=SIZE.card_title, color=C.CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+            date_m = ar_body_line(tag, size=SIZE.body, color=tag_col, max_width=4.4, alignment="LEFT", strict_single_line=True)
+            bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
+            fill = RoundedRectangle(corner_radius=0.04, width=track_w * frac, height=0.10, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            fill.align_to(bg, align_edge)
+            end_dot = Dot(radius=0.07, color=C.BG_DEEP, fill_opacity=1.0).next_to(fill.get_left() if align_edge is RIGHT else fill.get_right(), ORIGIN, buff=0)
+            head = VGroup(lbl, date_m)
+            lbl.align_to(bg, RIGHT)
+            date_m.align_to(bg, LEFT)
+            head.next_to(bg, UP, buff=0.12)
+            return VGroup(head, bg, fill, end_dot), bg, fill
 
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=SIZE.h2, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        t2_date = ar_body_line("← من 5/2025", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
-        t2_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
-        t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
-        t2_fill.align_to(t2_bg, LEFT)
-        t2_start_dot = Dot(radius=0.07, color=C.BG_DEEP, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
-        t2_head = VGroup(t2_lbl, t2_date)
-        t2_lbl.align_to(t2_bg, RIGHT)
-        t2_date.align_to(t2_fill, LEFT)
-        t2_head.next_to(t2_bg, DOWN, buff=0.16)
-        track2 = VGroup(t2_bg, t2_fill, t2_start_dot, t2_head)
-
-        tracks = VGroup(track1, track2).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        return tracks, track1, track2, t1_bg, t1_fill, t2_bg, t2_fill
+        track1, t1_bg, t1_fill = _track_row("الرواية الأولى: دراسة معمقة", "17 إلى 18 شهراً", 0.78, TEAL, C.TEAL_LIGHT, RIGHT)
+        track2, t2_bg, t2_fill = _track_row("الرواية الثانية: مدة الدراسة", "أكثر من سنة", 0.62, GOLD, C.GOLD_LIGHT, RIGHT)
+        track3, t3_bg, t3_fill = _track_row("الاحتمال الثالث: ثلاث مراحل", "بلا توضيح منشور", 0.48, CORAL, C.CORAL_TINT, LEFT)
+        tracks = VGroup(track1, track2, track3).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        return tracks, track1, track2, track3, t1_bg, t1_fill, t2_bg, t2_fill
 
     def _build_overlap_band(self, t1_bg, t1_fill, t2_bg, t2_fill):
         ov_left = float(t1_fill.get_left()[0])
         ov_right = float(t2_fill.get_right()[0])
-        ov_w = max(1.4, ov_right - ov_left)
-        ov_h = float(t1_bg.get_top()[1] - t2_bg.get_bottom()[1]) + 0.16
+        ov_w = max(1.6, min(float(t2_fill.width), ov_right - ov_left))
+        ov_h = float(t1_bg.get_top()[1] - t2_bg.get_bottom()[1]) + 0.14
         ov_band = RoundedRectangle(
             corner_radius=0.10, width=ov_w, height=ov_h,
-            fill_color=GOLD, fill_opacity=0.20, stroke_color=GOLD, stroke_width=2.8,
+            fill_color=GOLD, fill_opacity=0.18, stroke_color=GOLD, stroke_width=2.6,
         )
-        ov_band.next_to([(ov_left + ov_right) / 2.0, (float(t1_bg.get_top()[1]) + float(t2_bg.get_bottom()[1])) / 2.0, 0], ORIGIN, buff=0)
+        ov_band.next_to([ov_right - ov_w / 2.0, (float(t1_bg.get_top()[1]) + float(t2_bg.get_bottom()[1])) / 2.0, 0], ORIGIN, buff=0)
         scan_beam = Line(
             [ov_band.get_x(), ov_band.get_top()[1], 0],
             [ov_band.get_x(), ov_band.get_bottom()[1], 0],
-            color=C.CREAM, stroke_width=3.2, stroke_opacity=0.85,
+            color=C.CREAM, stroke_width=3.0, stroke_opacity=0.85,
         )
-        ov_ticks = VGroup(*[
-            DashedLine(
-                [ov_left + k * (ov_w / 4.0), ov_band.get_top()[1], 0],
-                [ov_left + k * (ov_w / 4.0), ov_band.get_bottom()[1], 0],
-                color=C.GOLD_LIGHT, stroke_width=1.4, stroke_opacity=0.92, dash_length=0.08,
-            )
-            for k in (1, 2, 3)
-        ])
-        ov_pre = ar_body_line("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        ov_n1 = bignum("4", size=62, color=C.GOLD_LIGHT)
-        ov_mid = ar_body_line("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
-        ov_unit = ar_body_line("أشهر تداخل زمني مشترك", size=28, color=C.CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        callout = rtl_row(divider(color=GOLD, width=0.045, height=0.92, orientation="v", style="bar", opacity=0.95), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
-        callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.85, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        return ov_band, ov_ticks, scan_beam, callout_wrap, ov_w
+        ov_n = bignum("3", size=58, color=C.GOLD_LIGHT)
+        ov_unit = ar_body_line("روايات زمنية للدراسة لم تُشرح للجمهور", size=28, color=C.CREAM, max_width=9.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        callout = rtl_row(divider(color=GOLD, width=0.045, height=0.84, orientation="v", style="bar", opacity=0.95), ov_n, ov_unit, buff=0.22)
+        callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.85, stroke_width=1.6), callout).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        return ov_band, scan_beam, callout_wrap, ov_w
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -344,19 +325,20 @@ class S38Overlap(ShotScene):
             scrims=(("top", 0.90, 0.52), ("bottom", 0.92, 0.54), ("left", 0.72, 0.48), ("right", 0.72, 0.48)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("تداخل المستشارية والنقاش", accent=GOLD, title_size=SIZE.main_title)
-        tracks, track1, track2, t1_bg, t1_fill, t2_bg, t2_fill = self._build_tracks()
-        ov_band, ov_ticks, scan_beam, callout_wrap, ov_w = self._build_overlap_band(t1_bg, t1_fill, t2_bg, t2_fill)
+        hdr = grid.header_zone("قصة الدراسة: ثلاث روايات زمنية", accent=GOLD, title_size=SIZE.main_title)
+        tracks, track1, track2, track3, t1_bg, t1_fill, t2_bg, t2_fill = self._build_tracks()
+        ov_band, scan_beam, callout_wrap, ov_w = self._build_overlap_band(t1_bg, t1_fill, t2_bg, t2_fill)
 
-        body = VGroup(VGroup(ov_band, ov_ticks, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        body = VGroup(VGroup(ov_band, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
         attach_fg_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
 
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s38.adviser"), (track1, "right", "s38.adviser"),
-                (track2, "right", "s38.idea"), (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
+                (hdr, "right", "s38.adviser"), (track1, "right", "s38.months"),
+                (track2, "right", "s38.over_year"), (track3, "right", "s38.overlap"),
+                (VGroup(ov_band, scan_beam, callout_wrap), "zoom", "s38.badge"),
             ],
             motion=lambda scene: scene.play(
                 Indicate(ov_band, color=GOLD, scale_factor=1.06, run_time=0.85),
@@ -496,9 +478,10 @@ class S40TwoStories(ShotScene):
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s40.vs"), (sep, "grow", "s40.vs"),
-                (darraji_p, "right", "s40.darraji"), (r_note, "up", "s40.right_words"),
+                (hdr, "right", "s40.darraji"), (darraji_p, "right", "s40.darraji"),
+                (r_note, "up", "s40.right_words"),
                 (tamimi_p, "grow", "s40.left_words"), (l_note, "up", "s40.left_words"),
+                (sep, "grow", "s40.vs"),
             ],
             motion=lambda scene: scene.play(
                 Wiggle(vs_txt, scale_value=1.12, rotation_angle=0.05, n_wiggles=2, run_time=0.85),
@@ -553,8 +536,8 @@ class S41BothExplain(ShotScene):
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s41.verdict"), (right_col, "right", "s41.right"),
-                (venn_prop, "grow", "s41.verdict"), (left_col, "up", "s41.left"), (bottom, "up", "s41.left"),
+                (hdr, "right", "s41.thread_r"), (right_col, "right", "s41.right"),
+                (left_col, "up", "s41.left"), (venn_prop, "grow", "s41.knot"), (bottom, "up", "s41.verdict"),
             ],
             motion=lambda scene: scene.play(
                 Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
@@ -574,10 +557,10 @@ class S42VoteFirstMinister(ShotScene):
         speaker_name = ar_scaled("محمد الدراجي", size=32, color=C.GOLD_LIGHT, max_width=6.90, alignment="RIGHT", weight="BOLD")
         speaker_role = ar_scaled("أول وزير للاقتصاد الرقمي", size=26, color=C.CREAM, max_width=6.90, alignment="RIGHT", weight="NORMAL")
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
-        date_title = ar_scaled("15 تشرين الأول 2026", size=26, color=C.CREAM, max_width=6.2, alignment="RIGHT")
+        date_title = ar_scaled(PARLIAMENT_VOTE_DATE_AR, size=26, color=C.CREAM, max_width=6.2, alignment="RIGHT")
         date_row = rtl_row(divider(color=TEAL, width=0.045, height=0.42, orientation="v", style="bar", opacity=0.95), date_title, buff=0.16)
-        p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=6.90, size=26)
-        p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=6.90, size=26)
+        p1 = _bullet_scaled("ولادة الوزارة تمس الموازنة مباشرة", GOLD, max_width=6.90, size=26)
+        p2 = _bullet_scaled("كتل قاطعت الجلسة يوم التصويت", CORAL, max_width=6.90, size=26)
         hemi_3d = parliament_hemicycle_3d(
             present_ratio=261.0 / 329.0, radius=1.35, present_color=TEAL, absent_color=CORAL, podium_color=GOLD, tilt_deg=(18, 0),
         )
@@ -599,15 +582,17 @@ class S42VoteFirstMinister(ShotScene):
         )
         grid = rtl_grid()
         portrait = framed_portrait_clean("darraji", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.5, 0.20))
-        title_mob = ar_scaled("نيل الثقة البرلمانية", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", weight="BOLD")
+        title_mob = ar_scaled("ولادة الوزارة والموازنة", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", weight="BOLD")
         col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill = self._build_confidence_column()
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s42.vote"), (portrait, "right", "s42.minister"),
-                (VGroup(speaker_block, sep_div, date_row), "grow", "s42.box"), (VGroup(p1, p2, conf_bar), "up", "s42.box"),
+                (hdr, "right", "s42.box"), (portrait, "right", "s42.box"),
+                (VGroup(speaker_block, sep_div), "grow", "s42.box"),
+                (VGroup(date_row, p1), "up", "s42.check"),
+                (p2, "up", "s42.vote"), (conf_bar, "grow", "s42.minister"),
             ],
             motion=lambda scene: scene.play(
                 Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
@@ -660,9 +645,9 @@ class S43CvMinistries(ShotScene):
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s43.name"), (portrait, "right", "s43.masters"),
-                (VGroup(speaker_name, sep_div), "right", "s43.masters"), (VGroup(spine_line, spine_pkts), "create", "s43.masters"),
-                (row1, "right", "s43.masters"), (row2, "right", "s43.reconstruction"), (row3, "right", "s43.industry"),
+                (hdr, "right", "s43.name"), (portrait, "right", "s43.name"),
+                (VGroup(speaker_name, sep_div), "right", "s43.name"), (VGroup(spine_line, spine_pkts), "create", "s43.name"),
+                (row2, "right", "s43.reconstruction"), (row3, "right", "s43.industry"), (row1, "right", "s43.masters"),
             ],
             motion=lambda scene: scene.play(
                 ShowPassingFlash(spine_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),

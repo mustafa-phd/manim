@@ -2917,6 +2917,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 prev_shot_name = getattr(self, "_current_shot_name", None)
                 prev_focus_push = getattr(self, "_active_shot_focus_push", None)
                 prev_fired_extra = getattr(self, "_fired_extra_focus_cues", None)
+                prev_outro_reserve = float(getattr(self, "_final_shot_outro_reserve_s", 0.0) or 0.0)
                 self._current_shot_name = cls.__name__
                 push_spec = focus_map.get(cls.__name__)
                 self._active_shot_focus_push = (
@@ -2925,6 +2926,21 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                     else None
                 )
                 self._fired_extra_focus_cues = set()
+                if idx == len(shots) - 1:
+                    outro_budget_fn = getattr(self, "outro_focus_budget", None)
+                    if callable(outro_budget_fn):
+                        self._final_shot_outro_reserve_s = max(0.0, float(outro_budget_fn()))
+                    else:
+                        outro_cfg = getattr(self, "OUTRO_FOCUS", None)
+                        if isinstance(outro_cfg, dict) and outro_cfg:
+                            dt = float(getattr(self, "frame", 1.0 / 60.0))
+                            o_rt = max(dt, float(outro_cfg.get("run_time", 0.75)))
+                            o_res = max(dt, o_rt * 0.75) if bool(outro_cfg.get("restore", False)) else 0.0
+                            self._final_shot_outro_reserve_s = o_rt + o_res
+                        else:
+                            self._final_shot_outro_reserve_s = 0.0
+                else:
+                    self._final_shot_outro_reserve_s = 0.0
                 if hasattr(cls, "build") and callable(getattr(cls, "build")):
                     self.build = lambda _cls=cls: _cls.build(self)
                 try:
@@ -2932,6 +2948,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 finally:
                     self._current_shot_name = prev_shot_name
                     self._active_shot_focus_push = prev_focus_push
+                    self._final_shot_outro_reserve_s = prev_outro_reserve
                     self._fired_extra_focus_cues = (
                         prev_fired_extra if prev_fired_extra is not None else set()
                     )

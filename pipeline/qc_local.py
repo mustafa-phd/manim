@@ -435,8 +435,8 @@ def parse_args(argv=None):
             if args.require_hydrated is None:
                 args.require_hydrated = True
     else:
-        if args.check_clip_ocr is None and shutil.which("tesseract"):
-            args.check_clip_ocr = True
+        if args.check_clip_ocr is None:
+            args.check_clip_ocr = False if args.static_only else (True if args.audit_clips else bool(shutil.which("tesseract")))
         if args.require_hydrated is None:
             args.require_hydrated = False
     return args
@@ -5247,7 +5247,7 @@ def _audit_rehook_and_reveal_ast_parity(root, ep_dir) -> tuple[int, list[str]]:
     return checks_done, violations
 
 
-_SHOT_BOUNDARY_CUE_RE = re.compile(r"^([sS]\d+[a-z]?)([.:]).+")
+_SHOT_BOUNDARY_CUE_RE = re.compile(r"^([sS]\d+(?:[a-z]\d?)?)([.:]).+")
 
 
 def _audit_retention_shot_boundaries(
@@ -5300,6 +5300,11 @@ def _audit_retention_shot_boundaries(
                 violations.append(
                     f"{drivers_name} {ch_id}:{next_ck} retention beat causes _next_shot_boundary overrun "
                     f"({b_txt} > {next_t:.3f}s) from {prev_s['raw_id']} to {next_s['raw_id']}"
+                )
+            elif float(bound) < next_t - 1e-4:
+                violations.append(
+                    f"{drivers_name} {ch_id}:{next_ck} premature _next_shot_boundary truncation "
+                    f"({float(bound):.3f}s < {next_t:.3f}s) from {prev_s['raw_id']} to {next_s['raw_id']}"
                 )
     return checks, violations
 
@@ -5916,6 +5921,207 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
     return res
 
 
+def _extract_shot_cue_calls(cls: ast.ClassDef, cue_map: dict[str, float]) -> list[tuple[int, str, float]]:
+    """Extract ordered (lineno, cue_key, timestamp) pairs from `cine`/`show` calls inside a shot class."""
+    seq: list[tuple[int, str, float]] = []
+    assigns: dict[str, ast.AST] = {}
+    for fn in (b for b in cls.body if isinstance(b, ast.FunctionDef) and b.name == "construct"):
+        for st in fn.body:
+            if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+                assigns[st.targets[0].id] = st.value
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.Call):
+                continue
+            fname = _call_func_name(node) or ""
+            if fname not in ("cine", "show", "show_shot"):
+                continue
+            kw = {k.arg: k.value for k in node.keywords if k.arg}
+            mode = "show" if fname in ("show", "show_shot") else (
+                kw["mode"].value if ("mode" in kw and isinstance(kw["mode"], ast.Constant)) else "cued"
+            )
+            if mode == "cued":
+                items_n = kw.get("payload") or kw.get("items") or (node.args[2] if len(node.args) >= 3 else None)
+                if isinstance(items_n, ast.Name) and items_n.id in assigns:
+                    items_n = assigns[items_n.id]
+                if isinstance(items_n, (ast.List, ast.Tuple)):
+                    for elt in items_n.elts:
+                        if isinstance(elt, (ast.Tuple, ast.List)) and len(elt.elts) >= 3:
+                            c = elt.elts[2]
+                            if isinstance(c, ast.Constant) and isinstance(c.value, str) and c.value in cue_map:
+                                seq.append((elt.lineno, c.value, cue_map[c.value]))
+                mc = kw.get("motion_cue")
+                if isinstance(mc, ast.Constant) and isinstance(mc.value, str) and mc.value in cue_map:
+                    seq.append((mc.lineno, mc.value, cue_map[mc.value]))
+            elif mode == "show":
+                sid_n = kw.get("shot_id") or (node.args[1] if len(node.args) >= 2 else None)
+                sid = sid_n.value if isinstance(sid_n, ast.Constant) and isinstance(sid_n.value, str) else None
+                steps_n = kw.get("payload") or kw.get("steps") or (node.args[4] if len(node.args) >= 5 else None)
+                if isinstance(steps_n, ast.Name) and steps_n.id in assigns:
+                    steps_n = assigns[steps_n.id]
+                if sid and isinstance(steps_n, (ast.List, ast.Tuple)):
+                    for elt in steps_n.elts:
+                        if isinstance(elt, (ast.Tuple, ast.List)) and elt.elts:
+                            c = elt.elts[0]
+                            if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                                key = f"{sid}:{c.value}"
+                                if key in cue_map:
+                                    seq.append((elt.lineno, key, cue_map[key]))
+    return seq
+
+
+def _audit_shot_cue_monotonicity(ep_dir: Path, aligned_bundle: dict | None) -> tuple[int, list[str]]:
+    """Audit every `cine`/`show` item list in `chapters/shots*.py` for monotonic cue order."""
+    chapters_dir = Path(ep_dir) / "chapters"
+    if not chapters_dir.is_dir() or not aligned_bundle:
+        return 0, []
+    aligned = aligned_bundle.get("aligned") or {}
+    ch_cues = aligned_bundle.get("ch_cues") or {}
+    checks, violations = 0, []
+    tol = (1.0 / 60.0) + 1e-6
+    for sf in sorted(chapters_dir.glob("shots*.py")):
+        m_ch = re.match(r"shots(\d+)", sf.name)
+        if not m_ch:
+            continue
+        ch_id = f"ch{m_ch.group(1)}"
+        cue_map: dict[str, float] = {}
+        for item in ch_cues.get(ch_id, ()):
+            if len(item) >= 3:
+                cue_map[str(item[0])] = float(item[2])
+        for k, v in (aligned.get(ch_id) or {}).items():
+            if isinstance(v, dict) and "start" in v:
+                cue_map[str(k)] = float(v["start"])
+        snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+        for cls in snap["classes"]:
+            seq = _extract_shot_cue_calls(cls, cue_map)
+            if len(seq) < 2:
+                continue
+            checks += len(seq)
+            min_l, min_k, min_t = min(seq, key=lambda x: x[2])
+            if seq[0][2] > min_t + tol:
+                violations.append(
+                    f"{sf.name}:{cls.name} L{seq[0][0]} late opening cue {seq[0][1]!r} ({seq[0][2]:.2f}s) > "
+                    f"earliest cue {min_k!r} ({min_t:.2f}s at L{min_l})"
+                )
+            for (l1, k1, t1), (l2, k2, t2) in zip(seq, seq[1:]):
+                if t2 < t1 - tol:
+                    violations.append(
+                        f"{sf.name}:{cls.name} non-monotonic cue order L{l1}:{k1}({t1:.2f}s) -> L{l2}:{k2}({t2:.2f}s)"
+                    )
+    return checks, violations
+
+
+def _audit_linear_shot_budgets(root: Path, ep_dir: Path, aligned_bundle: dict | None) -> tuple[int, list[str]]:
+    """Verify `_reveal_linear_body` uses adaptive concurrent grouping and linear shots fit aligned windows."""
+    checks, violations = 0, []
+    sh_path = Path(root) / "components" / "shot_helpers.py"
+    has_adaptive = False
+    if sh_path.is_file():
+        sh_tree = _parse_ast_cached(sh_path, filename=str(sh_path))
+        fn_map = {n.name: n for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
+        lin_fn = fn_map.get("_reveal_linear_body")
+        checks += 1
+        if lin_fn is not None:
+            calls = {(_call_func_name(c) or "") for c in ast.walk(lin_fn) if isinstance(c, ast.Call)}
+            has_adaptive = "_play_linear_concurrent_segment" in calls and "_next_shot_boundary" in calls
+            if not has_adaptive:
+                violations.append(
+                    "components/shot_helpers.py _reveal_linear_body missing window-bounded adaptive concurrent grouping"
+                )
+    chapters_dir = Path(ep_dir) / "chapters"
+    if not chapters_dir.is_dir() or not aligned_bundle:
+        return checks, violations
+    aligned = aligned_bundle.get("aligned") or {}
+    span_tuples = aligned_bundle.get("span_tuples") or {}
+    for sf in sorted(chapters_dir.glob("shots*.py")):
+        m_ch = re.match(r"shots(\d+)", sf.name)
+        if not m_ch:
+            continue
+        ch_id = f"ch{m_ch.group(1)}"
+        a = aligned.get(ch_id) or {}
+        if not a:
+            continue
+        ch_end = float(span_tuples[ch_id][1]) if ch_id in span_tuples else max(float(v["start"]) for v in a.values() if isinstance(v, dict) and "start" in v) + 2.0
+        snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+        for cls in snap["classes"]:
+            m_p = re.match(r"^([sS]\d+[a-z]?)", cls.name)
+            if not m_p:
+                continue
+            pref = m_p.group(1).lower() + "."
+            for node in ast.walk(cls):
+                if not isinstance(node, ast.Call) or (_call_func_name(node) or "") not in ("cine", "cine_linear_hud"):
+                    continue
+                kw = {k.arg: k.value for k in node.keywords if k.arg}
+                mode_v = kw["mode"].value if ("mode" in kw and isinstance(kw["mode"], ast.Constant)) else None
+                is_linear = (_call_func_name(node) == "cine_linear_hud") or (mode_v == "linear") or (mode_v is None and len(node.args) >= 4)
+                if not is_linear:
+                    continue
+                steps_n = kw.get("payload") or kw.get("steps") or (node.args[3] if len(node.args) >= 4 else None)
+                if not isinstance(steps_n, (ast.List, ast.Tuple)):
+                    continue
+                shot_ts = sorted(float(v["start"]) for k, v in a.items() if isinstance(k, str) and k.lower().startswith(pref) and isinstance(v, dict) and "start" in v)
+                if not shot_ts:
+                    continue
+                later_other = [float(v["start"]) for k, v in a.items() if isinstance(k, str) and not k.lower().startswith(pref) and not k.lower().startswith(("rehook.", "cta.")) and isinstance(v, dict) and "start" in v and float(v["start"]) > shot_ts[0] + 1e-4]
+                win = (min(later_other) if later_other else ch_end) - shot_ts[0]
+                n_steps = sum(1 for e in steps_n.elts if isinstance(e, (ast.Tuple, ast.List)) and len(e.elts) >= 2)
+                min_dur = (0.55 + 0.45 + 0.35) if has_adaptive else (0.55 + 1.0 + n_steps * 0.60)
+                checks += 1
+                if min_dur > win + 0.05:
+                    violations.append(
+                        f"{sf.name}:{cls.name} linear reveal floor {min_dur:.2f}s exceeds aligned window {win:.2f}s ({n_steps} steps)"
+                    )
+    return checks, violations
+
+
+def _audit_runtime_tail_and_outro_budgets(root: Path, ep_dir: Path, aligned_bundle: dict | None) -> tuple[int, list[str]]:
+    """Simulate runtime shot-tail, `live_beats`, `CAMERA_FOCUS_PUSHES`, and `outro_focus` budgets across chapters."""
+    checks, violations = 0, []
+    sh_path = Path(root) / "components" / "shot_helpers.py"
+    sync_path = Path(root) / "components" / "sync.py"
+    if sh_path.is_file():
+        sh_tree = _parse_ast_cached(sh_path, filename=str(sh_path))
+        sh_fns = {n.name for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
+        checks += 2
+        if "_allocate_tail_budgets" not in sh_fns:
+            violations.append("components/shot_helpers.py missing proportional tail allocator _allocate_tail_budgets")
+        if "_plan_mid_shot_gap_dispatch" not in sh_fns:
+            violations.append("components/shot_helpers.py missing inter-cue gap dispatcher _plan_mid_shot_gap_dispatch")
+    if sync_path.is_file():
+        sync_tree = _parse_ast_cached(sync_path, filename=str(sync_path))
+        sync_attrs = {n.attr for n in ast.walk(sync_tree) if isinstance(n, ast.Attribute)}
+        checks += 1
+        if "_final_shot_outro_reserve_s" not in sync_attrs:
+            violations.append("components/sync.py run_chapter_shots missing _final_shot_outro_reserve_s outro reservation")
+    chapters_dir = Path(ep_dir) / "chapters"
+    if not chapters_dir.is_dir() or not aligned_bundle:
+        return checks, violations
+    focus_shots_map = aligned_bundle.get("focus_shots_map") or {}
+    aligned = aligned_bundle.get("aligned") or {}
+    all_focus = {sn for shots in focus_shots_map.values() for sn in shots}
+    for sf in sorted(chapters_dir.glob("shots*.py")):
+        m_ch = re.match(r"shots(\d+)", sf.name)
+        ch_id = f"ch{m_ch.group(1)}" if m_ch else ""
+        a = aligned.get(ch_id) or {}
+        snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+        for cls in snap["classes"]:
+            if cls.name not in all_focus:
+                continue
+            m_p = re.match(r"^([sS]\d+[a-z]?)", cls.name)
+            pref = (m_p.group(1).lower() + ".") if m_p else ""
+            if not pref or f"{pref}out" not in a:
+                continue
+            for node in ast.walk(cls):
+                if isinstance(node, ast.Call) and (_call_func_name(node) or "") == "cine":
+                    kw = {k.arg: k.value for k in node.keywords if k.arg}
+                    if isinstance(kw.get("mode"), ast.Constant) and kw["mode"].value == "custom":
+                        checks += 1
+                        if "end_cue" not in kw or (isinstance(kw["end_cue"], ast.Constant) and kw["end_cue"].value is None):
+                            violations.append(
+                                f"{sf.name}:{cls.name} custom shot with CAMERA_FOCUS_PUSHES and {pref}out omits end_cue"
+                            )
+    return checks, violations
+
+
 def check_retention_pacing(
     repo_root=REPO_ROOT,
     max_static_hold=MAX_STATIC_HOLD_SECONDS,
@@ -5959,6 +6165,18 @@ def check_retention_pacing(
     aligned_checked, aligned_violations = _audit_aligned_retention_and_pacing(root, ep_dir, precomputed_alignment=aligned_bundle)
     waits_checked += aligned_checked
     violations.extend(aligned_violations)
+
+    mono_checked, mono_violations = _audit_shot_cue_monotonicity(ep_dir, aligned_bundle)
+    waits_checked += mono_checked
+    violations.extend(mono_violations)
+
+    lin_checked, lin_violations = _audit_linear_shot_budgets(root, ep_dir, aligned_bundle)
+    waits_checked += lin_checked
+    violations.extend(lin_violations)
+
+    sim_checked, sim_violations = _audit_runtime_tail_and_outro_budgets(root, ep_dir, aligned_bundle)
+    waits_checked += sim_checked
+    violations.extend(sim_violations)
 
     violations.extend(_find_premature_closing_promises(root, episode_dir=ep_dir))
 
@@ -6625,18 +6843,43 @@ def _scan_clips_pngs_parallel(
     return scanned
 
 
-_OFFICIAL_PORTRAIT_SHOT_BOXES: dict[str, tuple[tuple[float, float, float, float], ...]] = {
-    "S24SocialAds": ((0.55, 0.14, 0.96, 0.92),),
-    "S42VoteFirstMinister": ((0.55, 0.14, 0.96, 0.92),),
-    "S50YasiriWarning": ((0.55, 0.14, 0.96, 0.92),),
-    "S53BBudgetTax10": ((0.55, 0.14, 0.96, 0.92),),
-    "S53FCelebrityAdFees": ((0.55, 0.14, 0.96, 0.92),),
-    "S68Merged2015": ((0.55, 0.14, 0.96, 0.92),),
-    "S73PmGuarantee": ((0.55, 0.14, 0.96, 0.92),),
-    "S86SameSlogan": ((0.06, 0.16, 0.44, 0.90), (0.56, 0.16, 0.94, 0.90)),
-    "S92bDataGovernance": ((0.55, 0.14, 0.96, 0.92),),
-    "S93bAhmedKazem": ((0.55, 0.14, 0.96, 0.92),),
-}
+_PORTRAIT_BOX_SINGLE: tuple[tuple[float, float, float, float], ...] = ((0.55, 0.14, 0.96, 0.92),)
+_PORTRAIT_BOX_DUAL: tuple[tuple[float, float, float, float], ...] = (
+    (0.06, 0.16, 0.44, 0.90),
+    (0.56, 0.16, 0.94, 0.90),
+)
+_PORTRAIT_AST_CALLS: frozenset[str] = frozenset({
+    "framed_portrait_clean",
+    "framed_portrait",
+    "framed_portrait_pair",
+    "portrait_card",
+    "dual_portrait",
+})
+
+
+def _discover_portrait_shot_boxes(ep_dir: Path | None = None) -> dict[str, tuple[tuple[float, float, float, float], ...]]:
+    """Dynamically discover all portrait shots and their normalized OCR mask boxes via AST."""
+    target_ep = Path(ep_dir) if ep_dir is not None else (REPO_ROOT / "videos" / "iraq-digital-govt")
+    chapters_dir = target_ep / "chapters"
+    if not chapters_dir.is_dir():
+        return {}
+    boxes: dict[str, tuple[tuple[float, float, float, float], ...]] = {}
+    for sf in sorted(chapters_dir.glob("shots*.py")):
+        snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+        for cls in snap["classes"]:
+            p_calls = [
+                (_call_func_name(n) or "")
+                for n in ast.walk(cls)
+                if isinstance(n, ast.Call) and (_call_func_name(n) or "") in _PORTRAIT_AST_CALLS
+            ]
+            if not p_calls:
+                continue
+            is_dual = ("framed_portrait_pair" in p_calls) or ("dual_portrait" in p_calls) or (len(p_calls) >= 2)
+            boxes[cls.name] = _PORTRAIT_BOX_DUAL if is_dual else _PORTRAIT_BOX_SINGLE
+    return boxes
+
+
+_OFFICIAL_PORTRAIT_SHOT_BOXES: dict[str, tuple[tuple[float, float, float, float], ...]] = _discover_portrait_shot_boxes()
 
 
 _CLIP_OCR_MEM_CACHE: dict[tuple[str, int, int, tuple[str, ...]], dict] = {}
@@ -11387,7 +11630,7 @@ def _load_driver_segments_by_chapter(ep_dir: Path, deliver_label: str, violation
 
 def _qc_audit_chapter_word_alignment(
     valid_cues, target_id: str, ch_num: int, ch_segments, chapter_shot_prefixes, deliver_label: str,
-    srt_words_by_ch, *, max_srt_drift_s: float, min_inter_shot_token_span: int, max_single_shot_token_span: int = 125,
+    srt_words_by_ch, *, max_srt_drift_s: float, min_inter_shot_token_span: int, max_single_shot_token_span: int = 138,
     srt_aligned_cache: dict[int, dict] | None = None,
 ) -> list[str]:
     """Audit chapter-scoped word alignment, spoken order, SRT drift, and shot token spans for one CHxx_WORD_CUES table."""

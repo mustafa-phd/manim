@@ -412,38 +412,38 @@ class S71FourThousand(ShotScene):
         )
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
-        bar_2015 = block_3d(1.15, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=(14, -18))
-        val_2015 = ar(EPISODE_FACTS.research_authority_staff_2015_ar, size=SIZE.subhead, color=C.CREAM)
+        bar_2015 = block_3d(1.38, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=(14, -18))
+        val_2015 = ar_title(EPISODE_FACTS.research_authority_staff_2015_ar, size=SIZE.subhead, color=C.CREAM, max_width=2.10, alignment="CENTER", strict_single_line=True)
         yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.card_title, color=C.CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
-        bar_2026 = block_3d(1.10, 1.05, 0.34, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
-        val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=3.20, alignment="CENTER", strict_single_line=True)
+        bar_2026 = block_3d(1.38, 1.05, 0.34, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
+        val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=34, color=C.GOLD_LIGHT, max_width=2.15, alignment="CENTER", strict_single_line=True)
         yr_2026 = ar("2026", size=SIZE.card_title, color=C.CREAM)
         col_2026 = VGroup(val_2026, bar_2026, yr_2026).arrange(DOWN, buff=0.14)
 
-        chart_cols = rtl_row(col_2015, col_2026, buff=0.18, aligned_edge=DOWN)
+        chart_cols = rtl_row(col_2015, col_2026, buff=0.46, aligned_edge=DOWN)
         baseline = divider(color=C.BORDER, width=float(chart_cols.width) + 0.16, stroke_width=3.0, opacity=1.0)
         baseline.next_to(bar_2015, DOWN, buff=0.04).match_x(chart_cols)
-        chart_unit = ar_body_line("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.4, alignment="CENTER", strict_single_line=True)
+        chart_unit = ar_body_line("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.6, alignment="CENTER", strict_single_line=True)
         chart_unit.next_to(chart_cols, DOWN, buff=0.18).match_x(chart_cols)
         chart_grp = VGroup(chart_cols, baseline, chart_unit)
         frame_3d_safe(chart_grp)
 
         # LEFT: Methodological Note (secondary section heading=40pt bold, body=26pt -> 26/40=0.65 <= 2/3)
-        l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=C.CREAM, max_width=5.1, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph(
             f"إحصاءان لسنتين مختلفتين\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
-            max_width=4.8,
+            max_width=5.1,
             size=SIZE.body,
             color=C.CREAM,
             alignment="RIGHT",
             line_buff=0.22,
         )
-        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.6, stroke_width=2.4, opacity=0.85), l_body, buff=0.24, aligned_edge=RIGHT)
+        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.9, stroke_width=2.4, opacity=0.85), l_body, buff=0.24, aligned_edge=RIGHT)
 
         vdiv = divider(color=C.BORDER, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.85)
-        grid.place_in_body(rtl_row(chart_grp, vdiv, left_unit, buff=0.56), header_mob=hdr, gap=0.52)
+        grid.place_in_body(rtl_row(chart_grp, vdiv, left_unit, buff=0.52), header_mob=hdr, gap=0.44, fill_safe_width=True)
 
         cine(
             self, p, hdr, [chart_grp, vdiv, left_unit],

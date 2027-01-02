@@ -765,8 +765,15 @@ def _chapter_end_time(scene) -> float | None:
             target_dur = float(raw_dur)
     if target_dur is None:
         raw_end = getattr(scene, "ch_end", None)
-        return float(raw_end) if isinstance(raw_end, (int, float)) else None
-    return t0 + float(target_dur)
+        if not isinstance(raw_end, (int, float)):
+            return None
+        end_t = float(raw_end)
+    else:
+        end_t = t0 + float(target_dur)
+    outro_reserve = float(getattr(scene, "_final_shot_outro_reserve_s", 0.0) or 0.0)
+    if outro_reserve > 0.0:
+        end_t = max(t0, end_t - outro_reserve)
+    return end_t
 
 
 def is_overlay_cue_key(scene, key) -> bool:

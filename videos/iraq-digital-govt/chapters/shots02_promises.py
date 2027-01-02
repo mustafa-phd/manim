@@ -564,8 +564,8 @@ class S11Counting(ShotScene):
 
         show(
             self, "S11", plate_mob, hdr,
-            [("إلكترونية", chart.rows[0], "growx"), ("ورقية", Group(chart.rows[1], callout), "pop")],
-            place_head=False, head_cue="إلكترونية", fg_motion=_s11_motion,
+            [("ورقية", Group(chart.rows[1], callout), "pop"), ("إلكترونية", chart.rows[0], "growx")],
+            place_head=False, head_cue="ورقية", fg_motion=_s11_motion,
             live_beats=lambda: [
                 ([Indicate(chart.rows[0], scale_factor=1.05, color=ui_color(TEAL, C.BG))], 0.75, EASE.standard),
                 ([Indicate(chart.rows[1], scale_factor=1.06, color=ui_color(CORAL, C.BG)), Indicate(paper_gauge.ring, scale_factor=1.06, color=ui_color(CORAL, C.BG))], 0.85, EASE.expressive),
