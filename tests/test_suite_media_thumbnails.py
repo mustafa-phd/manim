@@ -2745,7 +2745,7 @@ def test_ocr_extract_text_fail_closed_and_thread_safe_env(monkeypatch, patch_att
     real_import = builtins.__import__
     monkeypatch.setattr(builtins, "__import__", lambda name, *a, **kw: (_ for _ in ()).throw(ImportError("forced CLI fallback")) if name == "pytesseract" else real_import(name, *a, **kw))
     monkeypatch.setattr(media_selector.shutil, "which", lambda _cmd: "/usr/bin/tesseract")
-    patch_attrs(media_selector, _crop_has_text_energy=lambda _c: True, _prepare_ocr_variants=lambda c: [c])
+    patch_attrs(media_selector, _crop_has_text_energy=lambda _c: True, _prepare_ocr_variants=lambda c: [c], _get_tesseract_langs=lambda: "eng")
     monkeypatch.delenv("OMP_THREAD_LIMIT", raising=False)
     captured_envs: list[dict] = []
     tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t0\t0\t10\t10\t92\tCLEAN\n"
@@ -3372,6 +3372,118 @@ def test_schema_v8_pixel_subject_verification_and_clip_ocr_latin_enforcement(mon
         green_img, clip_mode=True, approved_terms={"GTMI", "IQD"}
     )
     assert not any(f.startswith("ocr_foreign_latin:") for f in res_ok["flags"])
+
+
+def test_hydrate_single_entry_pre_hash_staging_and_upgrade_8k_unique_temp(tmp_path: Path, monkeypatch):
+    """_hydrate_single_entry stages to unique temp before SHA-256 and _upgrade_single_entry_to_8k avoids PID-only paths."""
+    import hashlib
+    import os
+    import stat
+
+    rdir = tmp_path / "real"
+    rdir.mkdir()
+    good_bytes = b"\xff\xd8\xff\xe0" + b"clean-plate-bytes" + b"\xff\xd9"
+    good_sha = hashlib.sha256(good_bytes).hexdigest()
+    rec = {
+        "path": "ch01/plate.jpg",
+        "source_type": "remote",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Clean.jpg",
+        "content_sha256": good_sha,
+    }
+    seen_targets: list[Path] = []
+
+    def _fake_dl(_url, dst_p, *_a, **_kw):
+        seen_targets.append(Path(dst_p))
+        Path(dst_p).write_bytes(b"\xff\xd8\xff\xe0tampered\xff\xd9")
+        os.chmod(dst_p, 0o600)
+        return 7680, 4320
+
+    monkeypatch.setattr(media_selector, "download_verified_image", _fake_dl)
+    _, status, _ = media_selector._hydrate_single_entry(rec, rdir=rdir, allowed_domains={"upload.wikimedia.org"}, timeout=5)
+    dest = rdir / "ch01" / "plate.jpg"
+    assert status == "sha256_mismatch" and not dest.exists()
+    assert seen_targets and seen_targets[0] != dest and not seen_targets[0].exists()
+
+    outside = tmp_path / "outside.jpg"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.symlink_to(outside)
+    _, status_sym, _ = media_selector._hydrate_single_entry(rec, rdir=rdir, allowed_domains={"upload.wikimedia.org"}, timeout=5)
+    assert status_sym == "containment_violation" and not outside.exists()
+    dest.unlink()
+    monkeypatch.setattr(
+        media_selector,
+        "download_verified_image",
+        lambda _u, d, *_a, **_kw: (Path(d).write_bytes(good_bytes), os.chmod(d, 0o600), (7680, 4320))[2],
+    )
+    _, status_ok, _ = media_selector._hydrate_single_entry(rec, rdir=rdir, allowed_domains={"upload.wikimedia.org"}, timeout=5)
+    assert status_ok == "hydrated" and not dest.is_symlink() and dest.read_bytes() == good_bytes
+    if os.name != "nt":
+        assert stat.S_IMODE(dest.stat().st_mode) == 0o644
+
+    up_targets: list[Path] = []
+    monkeypatch.setattr(
+        media_selector,
+        "resolve_aesthetic_background",
+        lambda _rel, d, **_kw: (up_targets.append(Path(d)), {"source_type": "remote", "source_width": 1920, "source_height": 1080})[1],
+    )
+    res_rec, _, err = media_selector._upgrade_single_entry_to_8k(
+        rec, rdir=rdir, allowed_domains={"upload.wikimedia.org"}, used_urls=set(), timeout=5, check_aesthetic_harmony=False
+    )
+    assert res_rec is None and err and up_targets
+    assert up_targets[0].name != f".plate.upgrade8k.{os.getpid()}.jpg" and not up_targets[0].exists()
+
+
+def test_media_screening_3dec_ocr_summary_and_no_query_token_subtraction(tmp_path: Path):
+    """Exact 3-decimal text_density, non-subtracted foreign guards, and expanded denylist theme validation fail closed."""
+    assert media_selector._MEASURED_OCR_SUMMARY_RE.fullmatch("clean (0 flags, text_density=0.000)")
+    assert not media_selector._MEASURED_OCR_SUMMARY_RE.fullmatch("clean (0 flags, text_density=0.00)")
+    bad_rec = make_manifest_entry(ocr_summary="clean (0 flags, text_density=0.00)")
+    assert any("text_density" in issue for issue in media_selector._audit_record_provenance_parity(bad_rec, "t.jpg", require_measured_ocr=True))
+
+    stuffed = make_manifest_entry(
+        query="moscow ministry clock tower",
+        context_ar="وزارة الاقتصاد الرقمي في بغداد",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/b/b2/Moscow_Ministry_Building.jpg",
+        attribution="Baghdad Ministry of Finance in Moscow",
+        description="Baghdad parliamentary ministry facade",
+    )
+    v_coh: list[str] = []
+    media_selector._validate_manifest_entry_subject_and_geo_coherence(stuffed, "stuffed.jpg", v_coh)
+    assert any("moscow" in v.lower() for v in v_coh), v_coh
+
+    for term in ("plaque", "commemorative plaque", "inscription", "uhrenturm", "clock tower", "stained glass", "village", "forum entwicklung", "david rumsey"):
+        assert term in media_selector.EDITORIAL_DENYLIST_SUBSTRINGS
+
+    ep_dir = tmp_path / "videos" / "demo"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "media_themes.json").write_text(json.dumps({"s01": {"query": "historic commemorative plaque building", "context_ar": "بغداد"}}), encoding="utf-8")
+    t_res = media_selector.audit_manifest_themes_parity([{"path": "ch01/s01.jpg", "query": "historic commemorative plaque building", "context_ar": "بغداد"}], root=tmp_path, episode="demo")
+    assert any("denylisted query terms" in v for v in t_res["violations"]), t_res["violations"]
+
+
+def test_get_tesseract_langs_fails_closed_on_missing_packs(monkeypatch):
+    """_get_tesseract_langs raises RuntimeError by default when tesseract or required multi-script traineddata is missing."""
+    import shutil
+    import subprocess
+
+    monkeypatch.setattr(media_selector, "_TESSERACT_LANGS_CACHE", None)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    with pytest.raises(RuntimeError, match="tesseract"):
+        media_selector._get_tesseract_langs()
+    assert media_selector._get_tesseract_langs(strict=False) == "eng"
+
+    monkeypatch.setattr(media_selector, "_TESSERACT_LANGS_CACHE", None)
+    monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/tesseract")
+    monkeypatch.setattr(media_selector, "run_subprocess", lambda *_a, **_kw: subprocess.CompletedProcess([], 0, stdout="List of available languages:\neng\nrus\n", stderr=""))
+    with pytest.raises(RuntimeError, match="jpn"):
+        media_selector._get_tesseract_langs()
+    assert media_selector._get_tesseract_langs(strict=False) == "eng+rus"
+
+    monkeypatch.setattr(media_selector, "_TESSERACT_LANGS_CACHE", None)
+    all_langs = "\n".join(media_selector.REQUIRED_TESSERACT_LANGS)
+    monkeypatch.setattr(media_selector, "run_subprocess", lambda *_a, **_kw: subprocess.CompletedProcess([], 0, stdout=f"List:\n{all_langs}\n", stderr=""))
+    assert media_selector._get_tesseract_langs() == "+".join(media_selector.REQUIRED_TESSERACT_LANGS)
+
 
 
 

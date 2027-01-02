@@ -66,9 +66,11 @@ from pipeline.common import (
     TTML_1_0_VERSION,
     WCAG_BG_HEADROOM_DB,
     parse_loudnorm_json_stderr,
+    atomic_temp_output,
     atomic_write_bytes,
     atomic_write_json,
     safe_ffmpeg_io_path,
+    unique_temp_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature,
     ffprobe_json,
@@ -2197,8 +2199,7 @@ def _enforce_bg_stem_lufs_ceiling(
     if measured_lufs is None or measured_lufs <= max_lufs:
         return measured_lufs
     gain_db = (max_lufs - measured_lufs) - float(safety_margin_db)
-    tmp_wav = wav_path.with_name(f".{wav_path.stem}_lufs_att.wav")
-    try:
+    with atomic_temp_output(wav_path, prefix=f".{wav_path.stem}_lufs_att.", suffix=".wav") as tmp_wav:
         cmd = [
             *_ffmpeg_base_cmd(),
             *_ffmpeg_local_input(safe_ffmpeg_io_path(wav_path, label="wav_path")),
@@ -2207,9 +2208,6 @@ def _enforce_bg_stem_lufs_ceiling(
             *_am_dubbing_wav_out_args(safe_ffmpeg_io_path(tmp_wav, label="tmp_wav")),
         ]
         run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
-        tmp_wav.replace(wav_path)
-    finally:
-        tmp_wav.unlink(missing_ok=True)
     return _measure_wav_integrated_lufs(wav_path, timeout=timeout)
 
 
@@ -3453,21 +3451,28 @@ def _am_run_tension_ducking_premix(
     if not probed_durs:
         raise RuntimeError(f"Could not probe duration for video {video_path} or voice {eff_voice}")
     tmp_dir = Path(out_path).parent
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
-    voice_align_db = probe_voice_alignment_gain_db(
-        eff_voice, target_lufs=float(LOUDNESS_TARGETS[standard]["lufs"]),
-        tts_mastering=tts_mastering_flag, voice_pcm=voice_pcm_flag,
-        base_dir=eff_voice_base_dir, timeout=timeout,
+    tmp_ducked_wav = unique_temp_path(
+        tmp_dir,
+        prefix=f".{Path(out_path).stem}_tension_ducked_mix.",
+        suffix=".wav",
     )
-    mix_cmd = build_dynamic_ducked_mix_cmd(
-        eff_voice, tmp_ducked_wav, duration=max(probed_durs),
-        music_path=music_path, sounds=sounds, music_db=music_db,
-        voice_align_db=voice_align_db, base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
-        voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
-    )
-    with ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
-        run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+    try:
+        voice_align_db = probe_voice_alignment_gain_db(
+            eff_voice, target_lufs=float(LOUDNESS_TARGETS[standard]["lufs"]),
+            tts_mastering=tts_mastering_flag, voice_pcm=voice_pcm_flag,
+            base_dir=eff_voice_base_dir, timeout=timeout,
+        )
+        mix_cmd = build_dynamic_ducked_mix_cmd(
+            eff_voice, tmp_ducked_wav, duration=max(probed_durs),
+            music_path=music_path, sounds=sounds, music_db=music_db,
+            voice_align_db=voice_align_db, base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
+            voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
+        )
+        with ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
+            run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+    except Exception:
+        tmp_ducked_wav.unlink(missing_ok=True)
+        raise
     return tmp_ducked_wav
 
 

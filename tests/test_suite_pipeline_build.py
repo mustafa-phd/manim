@@ -8889,6 +8889,136 @@ def test_end_screen_ttml_cues_uses_canonical_security_and_region_checks(tmp_path
     assert safe_errs == []
 
 
+def test_atomic_temp_output_and_unique_temp_path_modes_and_cleanup(tmp_path: Path):
+    """unique_temp_path and atomic_temp_output enforce uniqueness, 0o644, symlink safety, and error cleanup."""
+    import stat
+    from pipeline.common import atomic_temp_output, unique_temp_path
+
+    p1 = unique_temp_path(tmp_path / "sub", prefix=".probe_", suffix=".wav")
+    p2 = unique_temp_path(tmp_path / "sub", prefix=".probe_", suffix=".wav")
+    assert p1 != p2 and p1.parent == p2.parent and p1.is_file() and p2.is_file()
+    p1.unlink()
+    p2.unlink()
+
+    outside = tmp_path / "outside_target.txt"
+    dst = tmp_path / "staged.txt"
+    dst.symlink_to(outside)
+    with atomic_temp_output(dst) as tmp_out:
+        assert tmp_out.parent == dst.parent and tmp_out != dst
+        tmp_out.write_text("atomic-ok", encoding="utf-8")
+    assert not dst.is_symlink() and dst.read_text(encoding="utf-8") == "atomic-ok"
+    assert not outside.exists()
+    if os.name != "nt":
+        assert stat.S_IMODE(dst.stat().st_mode) == 0o644
+
+    leaked: list[Path] = []
+    with pytest.raises(RuntimeError, match="abort"):
+        with atomic_temp_output(dst) as tmp_err:
+            leaked.append(tmp_err)
+            tmp_err.write_text("partial", encoding="utf-8")
+            raise RuntimeError("abort")
+    assert leaked and not leaked[0].exists() and dst.read_text(encoding="utf-8") == "atomic-ok"
+
+
+def test_package_delivery_atomic_staging_modes_and_broken_symlink_rejection(tmp_path: Path):
+    """package_delivery stages files with 0o644 via atomic_copy_file and rejects broken symlinks."""
+    import stat
+    from pipeline import package_delivery as pd
+
+    src_dir, out_dir = tmp_path / "src", tmp_path / "out"
+    src_dir.mkdir()
+    out_dir.mkdir()
+    secret_src = src_dir / "notes.txt"
+    secret_src.write_text("deliverable-body", encoding="utf-8")
+    os.chmod(secret_src, 0o600)
+    meta_src = src_dir / "metadata.md"
+    meta_src.write_text("# Meta\n", encoding="utf-8")
+    os.chmod(meta_src, 0o600)
+
+    outside = tmp_path / "outside_sink.txt"
+    (out_dir / "notes.txt").symlink_to(outside)
+    c2pa_state = {"detected": [], "stripped": [], "preserved": [], "entries": []}
+    with pytest.raises(SystemExit, match="Output collision"):
+        pd._stage_deliverable_file(
+            secret_src, out_dir, c2pa_policy="strip", timeout=5.0, chapters=[], c2pa_state=c2pa_state
+        )
+    assert not outside.exists()
+    (out_dir / "notes.txt").unlink()
+
+    pd._stage_deliverable_file(
+        secret_src, out_dir, c2pa_policy="strip", timeout=5.0, chapters=[], c2pa_state=c2pa_state
+    )
+    assert (out_dir / "notes.txt").read_text(encoding="utf-8") == "deliverable-body"
+    if os.name != "nt":
+        assert stat.S_IMODE((out_dir / "notes.txt").stat().st_mode) == 0o644
+
+    (out_dir / "metadata.md").symlink_to(outside)
+    with pytest.raises(SystemExit, match="Output collision"):
+        pd._stage_auxiliary_files(out_dir, metadata_src=meta_src, sources_src=None, chapters=[], entries=[])
+    assert not outside.exists()
+    (out_dir / "metadata.md").unlink()
+    pd._stage_auxiliary_files(out_dir, metadata_src=meta_src, sources_src=None, chapters=[], entries=[])
+    if os.name != "nt":
+        assert stat.S_IMODE((out_dir / "metadata.md").stat().st_mode) == 0o644
+
+
+def test_audio_master_and_build_video_unique_temp_wav_staging_and_cleanup(tmp_path: Path, monkeypatch):
+    """LUFS ceiling, tension ducking, and profile audio mix use unique mkstemp WAVs with 0o644."""
+    import argparse
+    import stat
+
+    wav_path = tmp_path / "bg_stem.wav"
+    wav_path.write_bytes(b"RIFForig")
+    seen_lufs_outs: list[Path] = []
+
+    def _fake_lufs_run(cmd, **_kw):
+        out_f = Path(cmd[-1])
+        seen_lufs_outs.append(out_f)
+        out_f.write_bytes(b"RIFFatt")
+        os.chmod(out_f, 0o600)
+
+    lufs_vals = iter([-12.0, -20.0])
+    monkeypatch.setattr(audio_master, "_measure_wav_integrated_lufs", lambda *_a, **_kw: next(lufs_vals))
+    monkeypatch.setattr(audio_master, "run_subprocess", _fake_lufs_run)
+    assert audio_master._enforce_bg_stem_lufs_ceiling(wav_path, max_lufs=-18.0) == -20.0
+    assert seen_lufs_outs and seen_lufs_outs[0].name != f".{wav_path.stem}_lufs_att.wav"
+    assert wav_path.read_bytes() == b"RIFFatt"
+    if os.name != "nt":
+        assert stat.S_IMODE(wav_path.stat().st_mode) == 0o644
+
+    monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda _p: 4.0)
+    monkeypatch.setattr(audio_master, "probe_voice_alignment_gain_db", lambda *_a, **_kw: 0.0)
+    monkeypatch.setattr(audio_master, "build_dynamic_ducked_mix_cmd", lambda _v, out_w, **_kw: ["ffmpeg", str(out_w)])
+    monkeypatch.setattr(audio_master, "run_subprocess", lambda *_a, **_kw: None)
+    w1 = audio_master._am_run_tension_ducking_premix(
+        tmp_path / "v.mp4", tmp_path / "v.wav", tmp_path / "final.mp4",
+        music_path=tmp_path / "m.wav", sounds=[], music_db=-22.0, standard="youtube",
+        base_dir=None, eff_voice_base_dir=None, voice_pcm_flag=False, tts_mastering_flag=False, timeout=5.0,
+    )
+    w2 = audio_master._am_run_tension_ducking_premix(
+        tmp_path / "v.mp4", tmp_path / "v.wav", tmp_path / "final.mp4",
+        music_path=tmp_path / "m.wav", sounds=[], music_db=-22.0, standard="youtube",
+        base_dir=None, eff_voice_base_dir=None, voice_pcm_flag=False, tts_mastering_flag=False, timeout=5.0,
+    )
+    assert w1 != w2 and w1.name != ".final_tension_ducked_mix.wav"
+    w1.unlink(missing_ok=True)
+    w2.unlink(missing_ok=True)
+
+    monkeypatch.setattr(audio_master, "probe_media_duration", lambda _p: 4.0)
+    monkeypatch.setattr(build_video, "run_subprocess", lambda *_a, **_kw: None)
+    args = argparse.Namespace(
+        voice=str(tmp_path / "v.wav"), music=str(tmp_path / "m.wav"), music_db=-22.0,
+        tts_mastering=False, voice_pcm=False, keep_intermediates=False,
+    )
+    ctx = {"ep_build_dir": tmp_path / "build", "temp_intermediates": []}
+    m1 = build_video._prepare_profile_audio_mix(args, ctx, tmp_path / "ref.mp4", None, None, "yt")
+    m2 = build_video._prepare_profile_audio_mix(args, ctx, tmp_path / "ref.mp4", None, None, "yt")
+    assert m1 != m2 and m1.name != ".ref_yt.wav" and len(ctx["temp_intermediates"]) == 2
+    m1.unlink(missing_ok=True)
+    m2.unlink(missing_ok=True)
+
+
+
 
 
 

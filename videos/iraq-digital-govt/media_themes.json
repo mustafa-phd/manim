@@ -31,7 +31,7 @@
     "accent": "CORAL",
     "context_ar": "أقواس بغداد التراثية — تعليمات عام 2025 والتنفيذ العملي",
     "motif": "arch",
-    "query": "gate pergamon berlin museum",
+    "query": "Iraq Basra museum historic arches architecture",
     "transparent": false
   },
   "baghdad_clean": {
@@ -66,7 +66,7 @@
     "accent": "GOLD",
     "context_ar": "أفق بغداد ومؤسسات الدولة",
     "motif": "skyline",
-    "query": "frankfurt center other main",
+    "query": "central intelligence agency iraq",
     "transparent": false
   },
   "baghdad_view_crop": {
@@ -98,7 +98,7 @@
     "transparent": false
   },
   "calendar": {
-    "query": "architectural clock tower building facade",
+    "query": "Biblioteca Vasconcelos modern library geometric architecture",
     "context_ar": "غياب موعد معلن لإقرار قانون البيانات",
     "motif": "documents",
     "accent": "CORAL",
@@ -133,7 +133,7 @@
     "transparent": false
   },
   "cpu_processor": {
-    "query": "vista vancouver desde canada",
+    "query": "steven miller computer crown",
     "context_ar": "معالج سيليكوني رقمي حديث يرمز لبداية الدولة الرقمية",
     "motif": "servers",
     "accent": "SKY",
@@ -143,7 +143,7 @@
     "accent": "GOLD",
     "context_ar": "ألواح الطين والكتابة المسمارية",
     "motif": "tablet",
-    "query": "Mesopotamian cuneiform clay brick tablet inscription",
+    "query": "Mesopotamian cuneiform clay brick tablet",
     "transparent": false
   },
   "datacenter": {
@@ -157,7 +157,7 @@
     "accent": "VIOLET",
     "context_ar": "البنية التقنية للوزارة والعقبات",
     "motif": "servers",
-    "query": "senate palace moscow",
+    "query": "dbuudehradun engineering building outer",
     "transparent": false
   },
   "dawn_baghdad": {
@@ -290,7 +290,7 @@
     "accent": "GOLD",
     "context_ar": "ملفات التحول والذكاء والأمن السيبراني المبعثرة في العراق",
     "motif": "skyline",
-    "query": "nepal china container border",
+    "query": "biblioteca puebla palafoxiana xico",
     "transparent": false
   },
   "phone_blank": {
@@ -339,7 +339,7 @@
     "accent": "TEAL",
     "context_ar": "كوادر هيئة البحث العلمي ومستقبل البحث",
     "motif": "science",
-    "query": "oil refinery moscow",
+    "query": "biblioteca puebla palafoxiana xico",
     "transparent": false
   },
   "riyadh": {
@@ -413,7 +413,7 @@
     "transparent": false
   },
   "s103_public_services_64": {
-    "query": "victoria saint argyle quebec",
+    "query": "facade north xiangyangdong railway station",
     "context_ar": "محور تقديم الخدمات العامة في العراق: نحو 64%",
     "motif": "commerce",
     "accent": "TEAL",
@@ -546,7 +546,7 @@
     "transparent": false
   },
   "s124_end_bridge_science_story": {
-    "query": "Baghdad Qishla clock tower historic colonnade architecture Iraq",
+    "query": "Baghdad Qishla historic colonnade architecture Iraq",
     "context_ar": "أفق بغداد ليلاً — جسر الختام نحو اختبار المعاملة الرقمية في الحلقة القادمة",
     "motif": "skyline",
     "accent": "GOLD",
@@ -577,7 +577,7 @@
     "accent": "SKY",
     "context_ar": "الوعد الثالث: بناء سحابة عراقية داخل البلد",
     "motif": "servers",
-    "query": "defence russian ministry moscow",
+    "query": "computer centre digital infrastructure lab",
     "transparent": false
   },
   "s19_datacenter_transfer_2025": {
@@ -605,7 +605,7 @@
     "accent": "GOLD",
     "context_ar": "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟",
     "motif": "skyline",
-    "query": "moscow defense bridge pushkin",
+    "query": "steven miller computer crown",
     "transparent": false
   },
   "s21b_dinar_exchange_rate": {
@@ -626,7 +626,7 @@
     "accent": "GOLD",
     "context_ar": "خزينة الدولة وتقدير توفير 150 مليون",
     "motif": "finance",
-    "query": "fortaleza bam iran",
+    "query": "facade south xiangyangdong railway station",
     "transparent": false
   },
   "s29b_ecommerce_tax_ceiling": {
@@ -658,7 +658,7 @@
     "transparent": false
   },
   "s36_why_ministry_born": {
-    "query": "defense ministry moscow",
+    "query": "steven miller atrium star",
     "context_ar": "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟",
     "motif": "industrial",
     "accent": "GOLD",
@@ -703,7 +703,7 @@
     "accent": "GOLD",
     "context_ar": "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى",
     "motif": "parliament",
-    "query": "moscow july defense bersenevskaya",
+    "query": "biblioteca puebla palafoxiana xico",
     "transparent": false
   },
   "s50_yasiri_25_departments": {
@@ -791,7 +791,7 @@
     "accent": "GOLD",
     "context_ar": "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر",
     "motif": "market",
-    "query": "library university washington wilson",
+    "query": "baronlina public library media",
     "transparent": false
   },
   "s76_scientific_research_future": {
@@ -812,7 +812,7 @@
     "accent": "VIOLET",
     "context_ar": "بوابات الدفع العالمية مثل Stripe و PayPal غير متوفرة في العراق",
     "motif": "orbital",
-    "query": "jaber kuwait sabah puente",
+    "query": "Riyadh metro modern transit infrastructure architecture",
     "transparent": false
   },
   "s81_gateway_commission_cap": {
@@ -847,7 +847,7 @@
     "accent": "GOLD",
     "context_ar": "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة",
     "motif": "market",
-    "query": "frankfurt center other main",
+    "query": "facade xiangyangdong railway station",
     "transparent": false
   },
   "s82_ecommerce_regulation_2025": {
@@ -872,7 +872,7 @@
     "transparent": false
   },
   "s85_four_authorities_mandate": {
-    "query": "institutional civic hall modern architecture clock tower",
+    "query": "steven miller atrium star",
     "context_ar": "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي",
     "motif": "office",
     "accent": "GOLD",
@@ -889,7 +889,7 @@
     "accent": "CORAL",
     "context_ar": "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية",
     "motif": "security",
-    "query": "palace turin royal facade",
+    "query": "facade beijiao railway station",
     "transparent": false
   },
   "s90_unified_hall_servers": {

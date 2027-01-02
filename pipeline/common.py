@@ -7,6 +7,7 @@ QC/tooling stays fast.
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 import io
 import json
@@ -1615,6 +1616,41 @@ def probe(
         raise RuntimeError(f"Stream {stream!r} not found in {path}")
     return st
 
+
+
+def unique_temp_path(directory: str | Path, *, prefix: str = ".", suffix: str = ".tmp") -> Path:
+    """Allocate a unique same-directory temporary file via ``tempfile.mkstemp`` and close its fd."""
+    dir_path = Path(directory)
+    dir_path.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(dir_path), prefix=prefix, suffix=suffix)
+    os.close(fd)
+    return Path(tmp_name)
+
+
+@contextlib.contextmanager
+def atomic_temp_output(
+    dest: str | Path,
+    *,
+    prefix: str | None = None,
+    suffix: str | None = None,
+    mode: int = 0o644,
+) -> Iterator[Path]:
+    """Stage output into a unique same-directory temp file, normalize mode to ``0o644``, and commit via ``os.replace``."""
+    dest_p = Path(dest)
+    tmp_path = unique_temp_path(
+        dest_p.parent,
+        prefix=prefix if prefix is not None else f".{dest_p.name}.",
+        suffix=suffix if suffix is not None else (dest_p.suffix or ".tmp"),
+    )
+    committed = False
+    try:
+        yield tmp_path
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, dest_p)
+        committed = True
+    finally:
+        if not committed:
+            tmp_path.unlink(missing_ok=True)
 
 
 def atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
