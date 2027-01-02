@@ -952,7 +952,7 @@ def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, write_files, wr
         "is_4k": True,
         "is_8k": True,
         "visual_verified": True,
-        "screening_schema_version": 7,
+        "screening_schema_version": 8,
         "vision_semantic_score": 0.90,
         "ocr_summary": "clean (0 flags, text_density=0.02)",
         "content_sha256": ok_sha,
@@ -5122,7 +5122,7 @@ def test_headless_smoke_and_manifest_disk_ocr_pil_fallback(tmp_path: Path, monke
                     "is_4k": True,
                     "is_8k": True,
                     "visual_verified": True,
-                    "screening_schema_version": 7,
+                    "screening_schema_version": 8,
                     "vision_semantic_score": 0.90,
                     "ocr_summary": "clean (0 flags, text_density=0.02)",
                     "content_sha256": hashlib.sha256(raw).hexdigest(),
@@ -6084,10 +6084,10 @@ def test_ast_bold_headings_and_fit_width_guards():
 
 
 def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path):
-    """Manifest QC enforces 0.60 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and
+    """Manifest QC enforces 1.00 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and
     domestic/sign/riverbank plates.
     """
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 1.00
     mpath = tmp_path / "m.json"
     # 1. Ratio floor 0.55 rejects 1/3 (33.3%) and 1/2 (50.0%) and accepts 2/3 (66.7%)
     ratio_entries = [
@@ -6129,7 +6129,13 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
                     is_8k=True,
                     source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Baghdad_P2B.jpg",
                 ),
-                ratio_entries[2],
+                make_manifest_entry(
+                    path="p3b.jpg",
+                    source_width=7680,
+                    source_height=4320,
+                    is_8k=True,
+                    source_url="https://upload.wikimedia.org/wikipedia/commons/a/a5/Baghdad_P3B.jpg",
+                ),
             ]
         ),
         encoding="utf-8",
@@ -8728,7 +8734,9 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(
     assert qc_local.parse_args(["--audit-deliver", "--no-check-clip-ocr"]).check_clip_ocr is False
     assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
     monkeypatch.setattr(qc_local.shutil, "which", lambda _name: None)
-    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is None
+    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is True
+    assert qc_local.parse_args(["--audit-deliver"]).require_hydrated is True
+    assert qc_local.parse_args(["--audit-deliver", "--no-require-hydrated"]).require_hydrated is False
     assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
     write_files(
         {
@@ -9804,6 +9812,23 @@ def test_silent_audio_is_silent_propagation_and_qc_fallback(
         assert rep_fb["checks"]["audio_dc_offset"]["ok"] is True
         assert "audio_clipping" not in rep_fb["checks"]
         assert "audio_phase_correlation" not in rep_fb["checks"]
+
+
+def test_audit_deliver_fail_closed_defaults_and_makefile_hydrate_target(
+    monkeypatch: pytest.MonkeyPatch, repo_ast_cache
+):
+    """Verify --audit-deliver enforces hydration and clip OCR by default with opt-outs and Makefile hydrate-assets."""
+    monkeypatch.setattr(qc_local.shutil, "which", lambda _name: None)
+    deliver_args = qc_local.parse_args(["--audit-deliver"])
+    assert deliver_args.require_hydrated is True and deliver_args.check_clip_ocr is True
+    opt_out_args = qc_local.parse_args(["--audit-deliver", "--no-require-hydrated", "--no-check-clip-ocr"])
+    assert opt_out_args.require_hydrated is False and opt_out_args.check_clip_ocr is False
+    clips_args = qc_local.parse_args(["--audit-clips"])
+    assert clips_args.require_hydrated is False
+    makefile_text = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
+    assert "hydrate-assets:" in makefile_text
+    assert "pipeline/media_selector.py --hydrate-local" in makefile_text
+
 
 
 

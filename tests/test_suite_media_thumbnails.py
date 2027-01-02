@@ -21,7 +21,7 @@ from conftest import FakeHttpResponse, make_jpeg_bytes, make_manifest_entry as _
 
 def make_manifest_entry(path: str = "baghdad_clean.jpg", *, canonical: bool = False, **overrides) -> dict:
     if canonical and "screening_method" not in overrides:
-        overrides["screening_method"] = "vision_ocr_verified_v7"
+        overrides["screening_method"] = "vision_ocr_verified_v8"
     return _conftest_make_manifest_entry(path, canonical=canonical, **overrides)
 from pipeline import media_selector, qc_local, thumbnail_gen  # noqa: E402
 from pipeline.common import read_png_dimensions, safe_open_image  # noqa: E402
@@ -1068,7 +1068,7 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
 
 def test_cultural_signage_metadata_and_ocr_denylist():
     """Cultural/signage metadata denylist, positive anchors, and OCR screening reject off-subject/foreign plates."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 7
+    assert media_selector.SCREENING_SCHEMA_VERSION == 8
     for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
@@ -1124,7 +1124,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
         "ch11_14/s101_central_bank_monetary.jpg",
     ):
         rec = by_path[rel]
-        assert rec["screening_schema_version"] == 7
+        assert rec["screening_schema_version"] == 8
         assert float(rec.get("vision_semantic_score") or 0.0) >= 0.70
         assert len(str(rec.get("description") or "")) <= 200
         assert not str(rec.get("screening_method", "")).startswith("automated_")
@@ -1749,8 +1749,8 @@ def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp
 
 
 def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path, write_json):
-    """Verify MIN_MANIFEST_NATIVE_8K_RATIO=0.60 and rejection of brand, Iraqi-AR foreign lab, and domestic/sign/riverbank plates."""
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
+    """Verify MIN_MANIFEST_NATIVE_8K_RATIO=1.00 and rejection of brand, Iraqi-AR foreign lab, and domestic/sign/riverbank plates."""
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 1.00
     wm = "https://upload.wikimedia.org/wikipedia/commons/a/"
     bad_entries = [
         make_manifest_entry(p, canonical=True, source_url=wm + u, query=q, context_ar=ar, source_width=sw, source_height=sh,
@@ -2224,8 +2224,8 @@ def test_preflight_description_denylist_and_lccn_flickr_series_stems(tmp_path: P
 
 
 def test_qc_local_boilerplate_notes_and_coherence_policy():
-    """Boilerplate screening_notes rejection and coherence-first 8K/4K resolution ratio policy."""
-    assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
+    """Boilerplate screening_notes rejection and 100% native 8K resolution ratio policy."""
+    assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 1.00
     v_stamp: list[str] = []
     media_selector.audit_manifest_visual_verification(
         {"visual_verified": True, "screening_method": "visual_inspection_wave51a",
@@ -3091,9 +3091,9 @@ def test_safe_open_image_png_lazy_load_pre_post_idat_exif_and_bomb_cap(tmp_path:
 
 
 def test_v7_provenance_parity_ocr_summary_and_legacy_v6_rejection():
-    """Schema v7 enforces source_domain/source_url parity, host-matched source_category, measured ocr_summary, and rejects v6."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 7
-    base = make_manifest_entry("ch02_04/v7_ok.jpg", canonical=True, content_sha256="a" * 64)
+    """Schema v8 enforces source_domain/source_url parity, host-matched source_category, measured ocr_summary, and rejects v6/v7."""
+    assert media_selector.SCREENING_SCHEMA_VERSION == 8
+    base = make_manifest_entry("ch02_04/v8_ok.jpg", canonical=True, content_sha256="a" * 64)
     ok_viols: list[str] = []
     media_selector.audit_manifest_visual_verification(base, base["path"], require_provenance=True, violations=ok_viols)
     assert ok_viols == [], ok_viols
@@ -3103,7 +3103,9 @@ def test_v7_provenance_parity_ocr_summary_and_legacy_v6_rejection():
         {"ocr_summary": "clean_ocr_verified_v6"},
         {"ocr_summary": "clean_zero_text"},
         {"screening_schema_version": 6},
+        {"screening_schema_version": 7},
         {"screening_method": "vision_ocr_verified_v6"},
+        {"screening_method": "vision_ocr_verified_v7"},
     ]
     for patch in bad_cases:
         rec = {**base, **patch}
@@ -3336,6 +3338,41 @@ def test_atomic_copy_file_and_tts_checkpoint_preserve_0644(tmp_path):
     assert ckpt.read_bytes() == b"\x01\x02\x03\x04"
     if os.name != "nt":
         assert stat.S_IMODE(ckpt.stat().st_mode) == 0o644
+
+
+@pytest.mark.requires_pil
+def test_schema_v8_pixel_subject_verification_and_clip_ocr_latin_enforcement(monkeypatch, pil_image):
+    """Schema v8 verifies image pixels against subject metadata and enforces clip-mode Latin OCR screening."""
+    green_img = pil_image.new("RGB", (120, 80), (20, 190, 30))
+    px = green_img.load()
+    for x in range(0, 120, 2):
+        for y in range(0, 80, 2):
+            px[x, y] = (10, 120, 20)
+    pv_bad = media_selector._verify_image_pixel_subject(
+        green_img, query="iraq dinar currency banknotes", description="Banknotes", context_ar="الدينار العراقي"
+    )
+    assert pv_bad["verified"] is False and pv_bad["mismatch_reason"] == "unexpected_green_dominant_subject"
+    assert pv_bad["pixel_subject_summary"].startswith("pixel_v8:")
+    clean_verdict = {"passed": True, "score": 1.0, "ocr_used": True, "flags": [], "metrics": {"text_density": 0.01}}
+    low_score = media_selector._compute_vision_semantic_score(0.95, verdict=clean_verdict, pixel_verification=pv_bad)
+    assert low_score < media_selector.MIN_VISION_SEMANTIC_SCORE
+    pv_ok = media_selector._verify_image_pixel_subject(
+        green_img, query="green circuit board pcb processor", description="PCB board", context_ar="لوحة إلكترونية"
+    )
+    assert pv_ok["verified"] is True
+    ok_score = media_selector._compute_vision_semantic_score(0.95, verdict=clean_verdict, pixel_verification=pv_ok)
+    assert ok_score >= media_selector.MIN_VISION_SEMANTIC_SCORE
+    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda *_a, **_kw: (True, "MÜNCHEN HAUPTBAHNHOF SIEMENS"))
+    res_bad = media_selector.screen_image_for_watermarks_and_logos(
+        green_img, clip_mode=True, approved_terms={"GTMI", "IQD"}
+    )
+    assert res_bad["passed"] is False and any(f.startswith("ocr_foreign_latin:") for f in res_bad["flags"])
+    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda *_a, **_kw: (True, "وزارة الاقتصاد الرقمي GTMI 2025"))
+    res_ok = media_selector.screen_image_for_watermarks_and_logos(
+        green_img, clip_mode=True, approved_terms={"GTMI", "IQD"}
+    )
+    assert not any(f.startswith("ocr_foreign_latin:") for f in res_ok["flags"])
+
 
 
 

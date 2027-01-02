@@ -286,7 +286,7 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 7
+SCREENING_SCHEMA_VERSION = 8
 MAX_MANIFEST_DESCRIPTION_CHARS = 200
 MIN_VISION_SEMANTIC_SCORE = 0.70
 DEFAULT_RESOLVE_WORKERS = 6
@@ -3316,31 +3316,126 @@ def _measure_text_density(work_rgb) -> float:
 
 
 MAX_CLEAN_TEXT_DENSITY = 0.30
+_PIXEL_GREEN_SUBJECT_TOKENS = frozenset({
+    "circuit", "pcb", "microchip", "chip", "processor", "board", "silicon", "motherboard",
+    "park", "garden", "forest", "tree", "trees", "leaf", "green", "nature", "farm", "field",
+    "شريحة", "معالج", "دارة", "لوحة", "حديقة", "زراعة",
+})
+_PIXEL_NIGHT_SUBJECT_TOKENS = frozenset({"night", "dark", "dusk", "neon", "ليلاً", "ليل", "الغروب"})
+_PIXEL_DAY_SUBJECT_TOKENS = frozenset({"daylight", "sunny", "sunlight", "morning", "نهار", "صباح"})
+
+
+def _verify_image_pixel_subject(
+    img_or_path,
+    *,
+    query: str = "",
+    description: str = "",
+    context_ar: str = "",
+) -> dict:
+    """Deterministic pixel-level image subject verification returning a verified summary and score."""
+    work, _, _ = _prepare_working_rgb_image(img_or_path, 320)
+    w, h = work.size
+    subj_text = f"{query} {description} {context_ar}".lower()
+    subj_tokens = set(re.findall(r"[a-z0-9\u0600-\u06FF]+", subj_text))
+    if np is not None:
+        arr = np.asarray(work, dtype=np.float32)
+        r_ch, g_ch, b_ch = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        luma = 0.299 * r_ch + 0.587 * g_ch + 0.114 * b_ch
+        mean_luma, std_luma = float(luma.mean()), float(luma.std())
+        cmax = np.maximum(np.maximum(r_ch, g_ch), b_ch)
+        cmin = np.minimum(np.minimum(r_ch, g_ch), b_ch)
+        mean_sat = float(np.where(cmax > 1.0, (cmax - cmin) / np.maximum(cmax, 1.0), 0.0).mean())
+        green_dom = float(((g_ch > r_ch + 18.0) & (g_ch > b_ch + 18.0)).mean())
+        sky_top = (b_ch[: max(1, h // 3), :] > r_ch[: max(1, h // 3), :] + 15.0) & (b_ch[: max(1, h // 3), :] > 110.0)
+        sky_frac = float(sky_top.mean())
+        dark_frac, bright_frac = float((luma < 55.0).mean()), float((luma > 220.0).mean())
+        gx = np.abs(np.diff(luma, axis=1)).mean() if w > 1 else 0.0
+        gy = np.abs(np.diff(luma, axis=0)).mean() if h > 1 else 0.0
+        edge_density = float((gx + gy) / 510.0)
+    else:
+        px = list(work.convert("RGB").getdata())
+        n = max(1, len(px))
+        lumas = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in px]
+        mean_luma = sum(lumas) / n
+        std_luma = math.sqrt(sum((v - mean_luma) ** 2 for v in lumas) / n)
+        mean_sat = sum((max(r, g, b) - min(r, g, b)) / max(1, max(r, g, b)) for r, g, b in px) / n
+        green_dom = sum(1 for r, g, b in px if g > r + 18 and g > b + 18) / n
+        sky_frac = 0.0
+        dark_frac = sum(1 for v in lumas if v < 55.0) / n
+        bright_frac = sum(1 for v in lumas if v > 220.0) / n
+        edge_density = min(1.0, std_luma / 255.0)
+    if green_dom > 0.35:
+        vclass = "green_circuit_or_foliage"
+    elif dark_frac > 0.55:
+        vclass = "night_urban_or_datacenter"
+    elif sky_frac > 0.30:
+        vclass = "outdoor_architectural"
+    elif bright_frac > 0.50:
+        vclass = "bright_interior_or_document"
+    else:
+        vclass = "balanced_editorial_scene"
+    mismatch_reason = ""
+    is_space_or_night = bool(subj_tokens & (_PIXEL_NIGHT_SUBJECT_TOKENS | {"space", "satellite", "iss", "earth", "فضائية", "الأرضية"}))
+    min_std = 4.0 if is_space_or_night else 8.0
+    min_edge = 0.002 if is_space_or_night else 0.008
+    if std_luma < min_std or edge_density < min_edge:
+        mismatch_reason = "flat_or_blank_frame"
+    elif green_dom > 0.35 and not (subj_tokens & _PIXEL_GREEN_SUBJECT_TOKENS):
+        mismatch_reason = "unexpected_green_dominant_subject"
+    elif bright_frac > 0.78 and (subj_tokens & _PIXEL_NIGHT_SUBJECT_TOKENS):
+        mismatch_reason = "bright_frame_for_night_subject"
+    elif dark_frac > 0.90 and mean_luma < 18.0 and (subj_tokens & _PIXEL_DAY_SUBJECT_TOKENS):
+        mismatch_reason = "dark_frame_for_daylight_subject"
+    verified = not bool(mismatch_reason)
+    detail_score = min(1.0, max(0.0, (std_luma / 55.0) * 0.55 + (edge_density / 0.06) * 0.45))
+    pixel_score = round(max(0.15, min(1.0, detail_score)) if verified else min(0.35, detail_score * 0.5), 4)
+    summary = (
+        f"pixel_v8:{vclass}(luma={mean_luma:.0f},std={std_luma:.0f},sat={mean_sat:.2f},"
+        f"edge={edge_density:.3f},green={green_dom:.2f})"
+    )
+    return {
+        "verified": verified,
+        "pixel_subject_summary": summary,
+        "pixel_subject_score": pixel_score,
+        "mismatch_reason": mismatch_reason,
+    }
 
 
 def _compute_vision_semantic_score(
     semantic_score: float,
     verdict: dict | None = None,
     harmony: dict | None = None,
+    *,
+    pixel_verification: dict | None = None,
+    img_or_path=None,
+    query: str = "",
+    description: str = "",
+    context_ar: str = "",
 ) -> float:
-    """Compute a real pixel/OCR/harmony-weighted vision_semantic_score in [0.0, 1.0].
+    """Compute a pixel/OCR/harmony-weighted vision_semantic_score in [0.0, 1.0].
 
-    Eliminates synthetic linear formulas by incorporating actual screening cleanliness,
-    measured text_density, aesthetic harmony, OCR execution status, and flag penalties.
+    Incorporates pixel-level image subject verification when an image or pixel_verification
+    dict is supplied, rejecting mismatched descriptions below MIN_VISION_SEMANTIC_SCORE.
     """
     v = verdict if isinstance(verdict, dict) else {}
     metrics = v.get("metrics") if isinstance(v.get("metrics"), dict) else {}
     sem = max(0.0, min(1.0, float(semantic_score or 0.0)))
     clean = max(0.0, min(1.0, float(v.get("score") if v.get("score") is not None else 0.0)))
     text_density = max(0.0, min(1.0, float(metrics.get("text_density") or 0.0)))
-    if isinstance(harmony, dict) and harmony.get("score") is not None:
-        harm = max(0.0, min(1.0, float(harmony["score"])))
-    else:
-        harm = clean
+    harm = max(0.0, min(1.0, float(harmony["score"]))) if (isinstance(harmony, dict) and harmony.get("score") is not None) else clean
+    pv = pixel_verification
+    if pv is None and img_or_path is not None:
+        pv = _verify_image_pixel_subject(img_or_path, query=query, description=description, context_ar=context_ar)
     flags = [f for f in (v.get("flags") or []) if f]
     density_penalty = max(0.0, (text_density - 0.12) * 0.60)
     flag_penalty = 0.25 * len(flags)
-    score = (0.50 * sem) + (0.25 * clean) + (0.25 * harm) - density_penalty - flag_penalty
+    if isinstance(pv, dict):
+        px_score = max(0.0, min(1.0, float(pv.get("pixel_subject_score") or 0.0)))
+        score = (0.35 * sem) + (0.20 * clean) + (0.15 * harm) + (0.30 * px_score) - density_penalty - flag_penalty
+        if pv.get("verified") is False:
+            score = min(score, 0.45)
+    else:
+        score = (0.50 * sem) + (0.25 * clean) + (0.25 * harm) - density_penalty - flag_penalty
     if not v.get("ocr_used") or v.get("passed") is False:
         score = min(score, 0.55)
     return round(max(0.0, min(1.0, score)), 4)
@@ -3405,6 +3500,35 @@ def _detect_bright_wash_and_bg_faces(
     return flags, risk, metrics
 
 
+_CLIP_AR_BLEED_STRIP_CHARS = ".,;:!?\"'()[]{}»«\u200e\u200f|—-/"
+_CLIP_AR_DEF_ARTICLE_BLEED_RE = re.compile(r"^(?:[a-z]{1,7}(?:all|oll|lll|tll|lai|iao|gul|ina|anc)|[Ii]lla)$")
+
+
+def _strip_clip_arabic_ocr_bleed(ocr_text: str) -> str:
+    """Strip only RTL-marked and isolated single-token Arabic-glyph OCR bleed on Arabic clips.
+
+    Preserves all multi-word Latin phrases, all-CAPS words/acronyms, watermarks, brands,
+    and standalone real Latin words on non-Arabic lines.
+    """
+    cleaned = re.sub(r"[A-Za-z0-9]+[\u200e\u200f]", " ", str(ocr_text or ""))
+    out_lines: list[str] = []
+    for ln in cleaned.splitlines():
+        has_ar = bool(re.search(r"[\u0600-\u06FF]", ln))
+        toks = ln.split()
+        kept: list[str] = []
+        for idx, tok in enumerate(toks):
+            core = tok.strip(_CLIP_AR_BLEED_STRIP_CHARS)
+            prev_lat = idx > 0 and bool(re.search(r"[A-Za-z]{3,}", toks[idx - 1].strip(_CLIP_AR_BLEED_STRIP_CHARS)))
+            next_lat = idx + 1 < len(toks) and bool(re.search(r"[A-Za-z]{3,}", toks[idx + 1].strip(_CLIP_AR_BLEED_STRIP_CHARS)))
+            if has_ar and not prev_lat and not next_lat and re.fullmatch(r"[A-Za-z0-9]{1,2}[a-z]{2,8}", core):
+                continue
+            if not prev_lat and not next_lat and _CLIP_AR_DEF_ARTICLE_BLEED_RE.fullmatch(core):
+                continue
+            kept.append(tok)
+        out_lines.append(" ".join(kept))
+    return "\n".join(out_lines)
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path, *, short_circuit_ocr: bool = False, check_foreign_script: bool = True,
     approved_terms=None, check_bright_wash: bool = False, check_bg_faces: bool = False,
@@ -3462,10 +3586,10 @@ def screen_image_for_watermarks_and_logos(
         elif ocr_text:
             if clip_mode:
                 ar_lines = [ln.lower() for ln in ocr_text.splitlines() if re.search(r"[\u0600-\u06FF]", ln)]
+                clip_ocr_text = _strip_clip_arabic_ocr_bleed(ocr_text)
                 ocr_flags = [
-                    f for f in scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
-                    if not f.startswith("ocr_foreign_latin:")
-                    and not (
+                    f for f in scan_ocr_foreign_text(clip_ocr_text, approved_terms=approved_terms)
+                    if not (
                         f.startswith("ocr_foreign_cyrillic:")
                         and len(f.split(":", 1)[1]) <= 6
                         and any(f.split(":", 1)[1] in ln for ln in ar_lines)
@@ -6389,9 +6513,12 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "subject_tag",
     "vision_semantic_score",
     "ocr_summary",
+    "pixel_subject_summary",
 )
 
-OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({"provider_used", "border_clean", "pii_clean", "safety_clean"})
+OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({
+    "provider_used", "border_clean", "pii_clean", "safety_clean",
+})
 
 
 def _is_verified_ai_8k_plate_record(rec: dict) -> bool:
@@ -6491,6 +6618,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
             else None
         ),
         "ocr_summary": str(rec.get("ocr_summary") or ""),
+        "pixel_subject_summary": str(rec.get("pixel_subject_summary") or "").strip(),
     }
     if (
         rec.get("provider_used") is not None
@@ -8186,7 +8314,9 @@ def _audit_single_manifest_record(
         state["denylist_violation_paths"].append(rel)
     sm_val = str(rec.get("screening_method") or "").strip().lower()
     if rec.get("visual_verified") is True and (
-        not sm_val or sm_val.startswith("automated_") or sm_val == "vision_ocr_verified_v6"
+        not sm_val
+        or sm_val.startswith("automated_")
+        or sm_val in {"vision_ocr_verified_v6", "vision_ocr_verified_v7"}
     ):
         state["invalid_provenance_paths"].append(rel)
     if _audit_record_provenance_parity(rec, rel, require_measured_ocr=False):
@@ -8277,6 +8407,7 @@ _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
     "visual_inspection_wave67c",
     "verified_photo_v5",
     "vision_ocr_verified_v6",
+    "vision_ocr_verified_v7",
 })
 _WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
 _BOILERPLATE_SCREENING_NOTE_RE = re.compile(
@@ -8326,10 +8457,10 @@ def audit_manifest_visual_verification(
     *,
     require_provenance: bool,
     violations: list[str],
-    require_v7_keys: bool | None = None,
+    require_v8_keys: bool | None = None,
 ) -> None:
-    """Enforce schema v7 visual verification provenance, host/category parity, measured ocr_summary,
-    vision_semantic_score >= 0.70, and reject all legacy wave stamps or v6 bypasses."""
+    """Enforce schema v8 visual verification provenance, host/category parity, measured ocr_summary,
+    vision_semantic_score >= 0.70, and reject all legacy wave stamps or v6/v7 bypasses."""
     vv_val = entry.get("visual_verified")
     if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
         violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
@@ -8337,9 +8468,9 @@ def audit_manifest_visual_verification(
     if require_provenance and vv_val is not True:
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
         return
-    enforce_v7_keys = (
-        bool(require_v7_keys)
-        if require_v7_keys is not None
+    enforce_v8_keys = (
+        bool(require_v8_keys)
+        if require_v8_keys is not None
         else (
             require_provenance
             and (
@@ -8349,7 +8480,7 @@ def audit_manifest_visual_verification(
             )
         )
     )
-    if require_provenance and (enforce_v7_keys or "screening_schema_version" in entry):
+    if require_provenance and (enforce_v8_keys or "screening_schema_version" in entry):
         sv_raw = safe_int(entry.get("screening_schema_version"))
         if sv_raw is None or sv_raw < SCREENING_SCHEMA_VERSION:
             violations.append(
@@ -8370,7 +8501,7 @@ def audit_manifest_visual_verification(
             if is_forbidden_method:
                 violations.append(
                     f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
-                    f"(legacy wave mass-stamps and v6/automated bypasses are rejected under schema v{SCREENING_SCHEMA_VERSION})"
+                    f"(legacy wave mass-stamps and v6/v7/automated bypasses are rejected under schema v{SCREENING_SCHEMA_VERSION})"
                 )
         if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
             violations.append(
@@ -8393,7 +8524,7 @@ def audit_manifest_visual_verification(
                 violations.append(f"{label}: invalid vision_semantic_score ({vss_raw!r})")
         violations.extend(
             _audit_record_provenance_parity(
-                entry, label, require_measured_ocr=bool(require_provenance and enforce_v7_keys),
+                entry, label, require_measured_ocr=bool(require_provenance and enforce_v8_keys),
             )
         )
 
@@ -8903,7 +9034,7 @@ def _validate_manifest_entry_provenance_and_editorial(
         if non_empty_flags:
             violations.append(f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest")
     audit_manifest_visual_verification(
-        entry, label, require_provenance=require_provenance, violations=violations, require_v7_keys=require_provenance,
+        entry, label, require_provenance=require_provenance, violations=violations, require_v8_keys=require_provenance,
     )
     validate_manifest_entry_sha256_and_disk_ocr(
         entry, label, rel_path_raw=rel_path_raw, root=root, root_resolved=root_resolved,
