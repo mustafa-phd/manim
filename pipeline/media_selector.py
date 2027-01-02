@@ -2203,6 +2203,133 @@ _POSITIVE_AR_GEO_ONLY_TOKENS = frozenset({
     "عمان", "الأردن", "الرياض", "السعودية",
 })
 
+_AR_TO_ALLOWED_GEO_TOKENS: dict[str, tuple[str, ...]] = {
+    "العراق": ("iraq", "iraqi"),
+    "بغداد": ("baghdad", "iraq"),
+    "البصرة": ("basra", "iraq"),
+    "الموصل": ("mosul", "iraq"),
+    "كركوك": ("kirkuk", "iraq"),
+    "اربيل": ("erbil", "iraq"),
+    "الحضر": ("hatra", "nineveh", "iraq"),
+    "عمان": ("amman", "jordan", "oman"),
+    "الاردن": ("jordan", "amman"),
+    "الرياض": ("riyadh", "saudi"),
+    "السعودية": ("saudi", "riyadh"),
+    "السعوديه": ("saudi", "riyadh"),
+    "الامارات": ("uae", "dubai", "abudhabi", "emirates"),
+    "دبي": ("dubai", "uae", "emirates"),
+    "ابوظبي": ("abudhabi", "uae", "emirates"),
+    "قطر": ("qatar", "doha"),
+    "الكويت": ("kuwait",),
+    "البحرين": ("bahrain",),
+    "مصر": ("egypt", "cairo"),
+    "المغرب": ("morocco", "rabat", "casablanca"),
+    "تونس": ("tunisia", "tunis"),
+    "استونيا": ("estonia", "tallinn"),
+    "سنغافورة": ("singapore",),
+    "سنغافوره": ("singapore",),
+    "الهند": ("india",),
+    "تركيا": ("turkey", "istanbul"),
+    "اليابان": ("japan", "tokyo"),
+    "امريكا": ("usa", "america", "washington"),
+    "بريطانيا": ("uk", "britain", "london"),
+    "كوكل": ("google",),
+    "مايكروسوفت": ("microsoft",),
+    "امازون": ("amazon", "aws"),
+    "سيسكو": ("cisco",),
+}
+
+
+def _extract_immutable_editorial_tokens(
+    context_ar: str = "",
+    subject_tag: str = "",
+) -> tuple[set[str], set[str]]:
+    """Extract canonical semantic and raw-alpha allowlist tokens strictly from immutable context_ar and subject_tag."""
+    ar_text = str(context_ar or "").strip()
+    tag_text = re.sub(r"[_/\\-]+", " ", str(subject_tag or "").strip())
+    sem_tokens = _tokenize_semantic(f"{ar_text} {tag_text}", include_arabic=True)
+    raw_alpha = _extract_raw_alpha_tokens(f"{ar_text} {tag_text}")
+    ar_norm = _normalize_arabic(ar_text)
+    for ar_key, en_vals in _AR_TO_ALLOWED_GEO_TOKENS.items():
+        if ar_key in ar_norm:
+            for val in en_vals:
+                raw_alpha.add(val)
+                sem_tokens.add(_stem_semantic_token(val))
+    return sem_tokens, raw_alpha
+
+
+_LEGIT_EDITORIAL_GENERIC_TOKENS = frozenset({
+    "architecture", "archive", "aerial", "bank", "banknote", "bazaar", "board", "book", "books",
+    "bridge", "building", "buildings", "cable", "cables", "card", "center", "centre", "chamber",
+    "chip", "circuit", "city", "cityscape", "civic", "clock", "cloud", "coin", "coins", "commerce",
+    "commercial", "computer", "conference", "contract", "corridor", "court", "courtroom", "courthouse",
+    "credit", "currency", "cyber", "cybersecurity", "data", "datacenter", "desk", "digital", "dinar",
+    "document", "documents", "dome", "door", "economy", "economic", "electronic", "electronics",
+    "entrance", "ethernet", "facade", "fiber", "file", "files", "finance", "financial", "gavel",
+    "glass", "government", "hall", "hand", "hardware", "heritage", "historic", "illuminated",
+    "industrial", "infrastructure", "institutional", "interior", "internet", "judicial", "justice",
+    "lab", "laboratory", "laptop", "law", "legal", "legislative", "library", "light", "lighting",
+    "lights", "market", "marketplace", "meeting", "microchip", "microscope", "ministry", "mobile",
+    "modern", "money", "mosque", "museum", "network", "night", "office", "oil", "oilfield", "online",
+    "open", "optic", "optics", "palace", "paper", "parliament", "payment", "pen", "phone", "planning",
+    "port", "public", "pumpjack", "rack", "racks", "reading", "refinery", "research", "river",
+    "riverfront", "room", "screen", "security", "sensor", "server", "servers", "shelves", "shipping",
+    "shop", "shops", "signature", "signing", "skyline", "smartphone", "stone", "street", "sunrise",
+    "sunset", "switch", "table", "technology", "tower", "trade", "traditional", "treasury", "twilight",
+    "university", "urban", "vault", "view", "wallet", "wooden",
+})
+
+
+def _detect_filename_copied_query(
+    query: str,
+    *,
+    source_url: str = "",
+    attribution: str = "",
+    context_ar: str = "",
+    subject_tag: str = "",
+) -> tuple[bool, float]:
+    """Detect queries overwritten with candidate Wikimedia/provider filename or attribution tokens.
+
+    Returns ``(is_copied, overlap_ratio)``. Flags any query where:
+    - the query echoes a foreign landmark or corporate brand from the candidate filename/attribution
+      that is absent from immutable ``context_ar`` / ``subject_tag``, OR
+    - >=60% of meaningful ASCII query tokens come from the candidate URL filename stem (or attribution)
+      and include non-generic / filename-specific tokens that do not align with immutable
+      ``context_ar`` / ``subject_tag`` subject anchors.
+    """
+    q_toks = _tokenize_semantic(query, include_arabic=False)
+    if len(q_toks) < 2:
+        return False, 0.0
+    url_fname = unquote(urlparse(str(source_url or "")).path.rsplit("/", 1)[-1]) if source_url else ""
+    url_stem = Path(url_fname).stem if url_fname else ""
+    stem_toks = _tokenize_semantic(url_stem, include_arabic=False)
+    fn_text = f"{url_stem} {attribution or ''}"
+    fn_toks = _tokenize_semantic(fn_text, include_arabic=False)
+    if not fn_toks:
+        return False, 0.0
+    overlap_ratio = len(q_toks & fn_toks) / float(len(q_toks))
+    stem_overlap_ratio = (len(q_toks & stem_toks) / float(len(q_toks))) if stem_toks else 0.0
+    has_immutable = bool(str(context_ar or "").strip() or str(subject_tag or "").strip())
+    imm_sem, imm_raw = _extract_immutable_editorial_tokens(context_ar=context_ar, subject_tag=subject_tag)
+    imm_ascii = {t for t in imm_sem if t.isascii()} | imm_raw
+
+    # 1. Check if query echoes a foreign landmark or corporate brand from filename not requested in context_ar/subject_tag
+    if has_immutable:
+        q_raw = _extract_raw_alpha_tokens(query)
+        fn_raw = _extract_raw_alpha_tokens(fn_text)
+        echoed_forbidden = (q_raw & fn_raw & (FOREIGN_CITY_LANDMARK_TOKENS | CORPORATE_BRAND_TOKENS)) - imm_raw
+        if echoed_forbidden:
+            return True, round(overlap_ratio, 4)
+
+    # 2. Check for filename-specific / non-generic token copying (>=60% overlap with URL stem)
+    if stem_overlap_ratio >= 0.60 and has_immutable:
+        shared_stem = q_toks & stem_toks
+        generic_stemmed = {_stem_semantic_token(t) for t in _LEGIT_EDITORIAL_GENERIC_TOKENS} | _LEGIT_EDITORIAL_GENERIC_TOKENS
+        non_generic_copied = shared_stem - generic_stemmed - imm_ascii
+        if non_generic_copied and (not imm_ascii or not (q_toks & imm_ascii) or len(non_generic_copied) >= 2):
+            return True, round(stem_overlap_ratio, 4)
+    return False, round(overlap_ratio, 4)
+
 
 def verify_positive_geo_and_domain_anchors(
     query: str,
@@ -2213,19 +2340,25 @@ def verify_positive_geo_and_domain_anchors(
     url: str = "",
     context_ar: str = "",
     motif: str = "",
+    subject_tag: str = "",
 ) -> list[str]:
     """Verify positive geographic and domain anchors using structured Wikimedia categories and metadata.
 
     Rejects false substring venue matches (e.g. Johnny Baghdad's Cafe in Masham UK),
     archival document scans/bulletins/glass negatives, labeled maps/roadmaps, foreign kiosks/storefronts,
     and explicit foreign-country Wikimedia categories when Iraqi/MENA geographic coherence is required.
+    Never lets overwritten ``query`` tokens bypass foreign-country checks when immutable
+    ``context_ar`` / ``subject_tag`` is present.
     """
     reasons: list[str] = []
-    q_ctx = f"{query or ''} {context_ar or ''}"
+    q_ctx = f"{query or ''} {context_ar or ''} {subject_tag or ''}"
     q_fold = _fold_latin_diacritics(q_ctx).lower()
     q_norm = re.sub(r"[_/\\|-]+", " ", q_fold)
     q_tokens = _tokenize_semantic(q_ctx, include_arabic=True)
     q_raw_alpha = _extract_raw_alpha_tokens(q_ctx)
+    has_immutable = bool(str(context_ar or "").strip() or str(subject_tag or "").strip())
+    imm_sem, imm_raw = _extract_immutable_editorial_tokens(context_ar=context_ar, subject_tag=subject_tag)
+    imm_norm = re.sub(r"[_/\\|-]+", " ", _fold_latin_diacritics(f"{context_ar or ''} {subject_tag or ''}").lower())
 
     clean_title = str(title or "")
     m_loc_prefix = _LOC_ATTRIBUTION_PREFIX_RE.match(clean_title)
@@ -2269,8 +2402,14 @@ def verify_positive_geo_and_domain_anchors(
     if has_iraqi_or_mena_ctx or cand_claims_mena:
         for m_country in _FOREIGN_COUNTRY_CATEGORY_RE.finditer(cats_norm):
             country = m_country.group(1).lower()
-            if country in q_norm:
-                continue
+            country_compact = re.sub(r"\s+", "", country)
+            if has_immutable:
+                # Strictly anchor foreign-country allowlist to immutable context_ar + subject_tag, NEVER query
+                if country in imm_norm or country in imm_raw or country_compact in imm_raw or country in imm_sem:
+                    continue
+            else:
+                if country in q_norm:
+                    continue
             reasons.append(f"positive_geo_anchor_mismatch:{country}")
             break
 
@@ -2504,8 +2643,13 @@ def _check_candidate_semantic_mismatch(
     cand_all_tokens,
     cand_title_url_tokens,
     rejection_reasons,
+    subject_tag: str = "",
 ):
-    """Detect domain, geographic, panorama, hardware, ISS, brand, and abstract mismatches."""
+    """Detect domain, geographic, panorama, hardware, ISS, brand, and abstract mismatches.
+
+    Never subtracts overwritten ``query`` tokens from ``FOREIGN_CITY_LANDMARK_TOKENS`` or
+    ``CORPORATE_BRAND_TOKENS`` when immutable ``context_ar`` / ``subject_tag`` is present.
+    """
     cand_raw_low = f"{title} {unquote(url)}".lower()
     semantic_mismatch = _ms_check_domain_and_hardware_mismatch(
         motif=motif, title=title, description=description, categories=categories, url=url,
@@ -2513,9 +2657,13 @@ def _check_candidate_semantic_mismatch(
         cand_all_tokens=cand_all_tokens, cand_title_url_tokens=cand_title_url_tokens,
         cand_raw_low=cand_raw_low, rejection_reasons=rejection_reasons,
     )
+    has_immutable = bool(str(context_ar or "").strip() or str(subject_tag or "").strip())
+    _imm_sem, imm_raw_toks = _extract_immutable_editorial_tokens(context_ar=context_ar, subject_tag=subject_tag)
     raw_q_toks = _extract_raw_alpha_tokens(f"{query} {context_ar}")
     raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories} {unquote(url)}")
-    if (raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS) - raw_q_toks:
+    # Only allow foreign cities/brands explicitly anchored in immutable context_ar/subject_tag
+    allowed_geo_brand_toks = imm_raw_toks if has_immutable else raw_q_toks
+    if (raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS) - allowed_geo_brand_toks:
         semantic_mismatch = True
         rejection_reasons.append("geographic_mismatch")
     # Enforce geographic token matching whenever a location-specific MENA city/region query
@@ -2525,7 +2673,7 @@ def _check_candidate_semantic_mismatch(
         if "geographic_mismatch" not in rejection_reasons:
             rejection_reasons.append("geographic_mismatch")
     for cond, reason in (
-        (bool((raw_cand_toks & CORPORATE_BRAND_TOKENS) - raw_q_toks), "corporate_brand_mismatch"),
+        (bool((raw_cand_toks & CORPORATE_BRAND_TOKENS) - allowed_geo_brand_toks), "corporate_brand_mismatch"),
         (bool(raw_cand_toks & _NEGATIVE_CONTENT_TOKENS), "negative_content_class"),
         (bool(raw_cand_toks & _HOMONYM_FURNITURE_CABINET_TOKENS) or ("table cabinet" in cand_raw_low), "homonym_cabinet_mismatch"),
         (("cloud" in en_q_tokens) and (bool(raw_cand_toks & _HOMONYM_WEATHER_CLOUD_TOKENS) or ("point cloud" in cand_raw_low) or ("clouds in" in cand_raw_low)), "homonym_cloud_mismatch"),
@@ -2556,9 +2704,22 @@ def _score_candidate_keyword_overlap(
     cand_title_tokens: set[str],
     cand_all_tokens: set[str],
     rejection_reasons: list[str],
+    context_ar: str = "",
+    subject_tag: str = "",
 ) -> float:
-    """Compute weighted keyword overlap score and append weak_semantic_overlap if below prerequisite."""
-    ar_ascii_tokens = {t for t in ar_mapped_tokens if t.isascii()}
+    """Compute weighted keyword overlap score anchored to immutable context_ar/subject_tag."""
+    is_copied, _copy_ratio = _detect_filename_copied_query(
+        query, source_url=url, attribution=title, context_ar=context_ar, subject_tag=subject_tag,
+    )
+    if is_copied:
+        if "filename_copied_query" not in rejection_reasons:
+            rejection_reasons.append("filename_copied_query")
+        if "weak_semantic_overlap" not in rejection_reasons:
+            rejection_reasons.append("weak_semantic_overlap")
+        return 0.0
+
+    imm_sem, _imm_raw = _extract_immutable_editorial_tokens(context_ar=context_ar, subject_tag=subject_tag)
+    ar_ascii_tokens = {t for t in (ar_mapped_tokens | imm_sem) if t.isascii()}
     target_tokens = en_q_tokens | ar_ascii_tokens or q_tokens
     denom_tokens = en_q_tokens if en_q_tokens else target_tokens
     if denom_tokens:
@@ -2616,7 +2777,7 @@ def _ms_append_err(err_list: list, stage: str, error_type: str, reason: str, *, 
 
 
 def score_candidate_relevance(
-    query, candidate, *, context_ar="", motif="", used_urls=None, used_paths=None,
+    query, candidate, *, context_ar="", motif="", subject_tag="", used_urls=None, used_paths=None,
     min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
 ):
     """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score."""
@@ -2626,6 +2787,7 @@ def score_candidate_relevance(
     license_name, cand_path = str(cand.get("license") or ""), str(cand.get("path") or "")
     url = str(cand.get("url") or cand.get("source_url") or "")
     width, height = int(cand.get("width") or 0), int(cand.get("height") or 0)
+    eff_subject_tag = str(subject_tag or cand.get("subject_tag") or "").strip()
     rejection_reasons: list[str] = []
 
     license_ok = is_commercial_derivative_open_license(license_name)
@@ -2649,9 +2811,9 @@ def score_candidate_relevance(
     else:
         aspect_score = max(0.0, 1.0 - min(1.0, abs(aspect - (16.0 / 9.0)) / 0.65))
 
-    q_tokens = _tokenize_semantic(f"{query} {context_ar}", include_arabic=True)
+    q_tokens = _tokenize_semantic(f"{query} {context_ar} {eff_subject_tag}", include_arabic=True)
     en_q_tokens = _tokenize_semantic(query, include_arabic=False)
-    ar_mapped_tokens = _tokenize_semantic(context_ar, include_arabic=True) - _ARABIC_STOP_EMPTY
+    ar_mapped_tokens = _tokenize_semantic(f"{context_ar} {eff_subject_tag}", include_arabic=True) - _ARABIC_STOP_EMPTY
     cand_title_tokens = _tokenize_semantic(title, include_arabic=True)
     cand_all_tokens = cand_title_tokens | _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
     cand_title_url_tokens = _tokenize_semantic(f"{title} {unquote(url)}", include_arabic=True)
@@ -2661,14 +2823,17 @@ def score_candidate_relevance(
         categories=categories, url=url, aspect=aspect, q_tokens=q_tokens, en_q_tokens=en_q_tokens,
         ar_mapped_tokens=ar_mapped_tokens, cand_all_tokens=cand_all_tokens,
         cand_title_url_tokens=cand_title_url_tokens, rejection_reasons=rejection_reasons,
+        subject_tag=eff_subject_tag,
     )
     keyword_score = _score_candidate_keyword_overlap(
         query=query, title=title, description=description, categories=categories, url=url,
         q_tokens=q_tokens, en_q_tokens=en_q_tokens, ar_mapped_tokens=ar_mapped_tokens,
         cand_title_tokens=cand_title_tokens, cand_all_tokens=cand_all_tokens, rejection_reasons=rejection_reasons,
+        context_ar=context_ar, subject_tag=eff_subject_tag,
     )
     anchor_reasons = verify_positive_geo_and_domain_anchors(
-        query, title=title, description=description, categories=categories, url=url, context_ar=context_ar, motif=motif,
+        query, title=title, description=description, categories=categories, url=url,
+        context_ar=context_ar, motif=motif, subject_tag=eff_subject_tag,
     )
     for ar_reason in anchor_reasons:
         if ar_reason not in rejection_reasons:
@@ -2682,7 +2847,10 @@ def score_candidate_relevance(
     lic_clean_score = 1.0 if (clean and license_ok and not anchor_reasons) else 0.0
     hard_reject = (
         not license_ok or not clean or bool(anchor_reasons) or semantic_mismatch or abstract_mismatch
-        or any(r in rejection_reasons for r in ("weak_semantic_overlap", "below_min_resolution", "non_landscape_aspect"))
+        or any(
+            r in rejection_reasons
+            for r in ("weak_semantic_overlap", "filename_copied_query", "below_min_resolution", "non_landscape_aspect")
+        )
     )
     if hard_reject:
         final_score, accepted = 0.0, False
@@ -2863,6 +3031,10 @@ def _get_tesseract_langs(*, strict: bool = True) -> str:
     return _TESSERACT_LANGS_CACHE
 
 
+_FORBIDDEN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
+_FORBIDDEN_ARABIC_WORD_RE = re.compile(r"[\u0600-\u06FF]*[\u067E\u0686\u06AF\u0698\u06A4][\u0600-\u06FF]*")
+
+
 def scan_ocr_foreign_text(
     ocr_text: str,
     *,
@@ -2870,7 +3042,8 @@ def scan_ocr_foreign_text(
     approved_phrases=None,
     max_flags: int = 8,
 ) -> list[str]:
-    """Scan OCR text for stock watermarks and unapproved Latin, Cyrillic, Hebrew, or CJK/Kana strings."""
+    """Scan OCR text for stock watermarks, forbidden non-standard Persian/Kurdish Arabic letters
+    (پ چ گ ژ ڤ), and unapproved Latin, Cyrillic, Hebrew, Indic, or CJK/Kana strings."""
     if not ocr_text or not ocr_text.strip():
         return []
     flags: list[str] = []
@@ -2879,6 +3052,13 @@ def scan_ocr_foreign_text(
         if flag not in flags:
             flags.append(flag)
         return len(flags) >= max_flags
+
+    for m in _FORBIDDEN_ARABIC_LETTERS_RE.finditer(ocr_text):
+        if _add(f"ocr_forbidden_arabic_letter:{m.group(0)}"):
+            return flags
+    for m in _FORBIDDEN_ARABIC_WORD_RE.finditer(ocr_text):
+        if _add(f"ocr_foreign_persian:{m.group(0)}"):
+            return flags
 
     for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
         tok = re.sub(r"\s+", "_", m.group(1).lower())
@@ -3440,11 +3620,12 @@ def _compute_vision_semantic_score(
     query: str = "",
     description: str = "",
     context_ar: str = "",
+    vision_verifier=None,
 ) -> float:
     """Compute a pixel/OCR/harmony-weighted vision_semantic_score in [0.0, 1.0].
 
-    Incorporates pixel-level image subject verification when an image or pixel_verification
-    dict is supplied, rejecting mismatched descriptions below MIN_VISION_SEMANTIC_SCORE.
+    Prevents coarse pixel statistics from inflating off-subject scores (when ``semantic_score < 0.45``)
+    and supports an optional pluggable ``vision_verifier`` callback for semantic image-text scoring.
     """
     v = verdict if isinstance(verdict, dict) else {}
     metrics = v.get("metrics") if isinstance(v.get("metrics"), dict) else {}
@@ -3454,17 +3635,23 @@ def _compute_vision_semantic_score(
     harm = max(0.0, min(1.0, float(harmony["score"]))) if (isinstance(harmony, dict) and harmony.get("score") is not None) else clean
     pv = pixel_verification
     if pv is None and img_or_path is not None:
-        pv = _verify_image_pixel_subject(img_or_path, query=query, description=description, context_ar=context_ar)
+        if callable(vision_verifier):
+            pv = vision_verifier(img_or_path, query=query, description=description, context_ar=context_ar)
+        else:
+            pv = _verify_image_pixel_subject(img_or_path, query=query, description=description, context_ar=context_ar)
     flags = [f for f in (v.get("flags") or []) if f]
     density_penalty = max(0.0, (text_density - 0.12) * 0.60)
     flag_penalty = 0.25 * len(flags)
     if isinstance(pv, dict):
         px_score = max(0.0, min(1.0, float(pv.get("pixel_subject_score") or 0.0)))
-        score = (0.35 * sem) + (0.20 * clean) + (0.15 * harm) + (0.30 * px_score) - density_penalty - flag_penalty
+        score = (0.45 * sem) + (0.20 * clean) + (0.15 * harm) + (0.20 * px_score) - density_penalty - flag_penalty
         if pv.get("verified") is False:
             score = min(score, 0.45)
     else:
         score = (0.50 * sem) + (0.25 * clean) + (0.25 * harm) - density_penalty - flag_penalty
+    # Coarse pixel stats must never inflate an off-subject candidate above its semantic relevance
+    if sem < 0.45:
+        score = min(score, sem)
     if not v.get("ocr_used") or v.get("passed") is False:
         score = min(score, 0.55)
     return round(max(0.0, min(1.0, score)), 4)
@@ -3673,22 +3860,23 @@ def screen_image_for_watermarks_and_logos(
             "ocr_used": False, "ocr_text": "", "ocr_summary": "ocr_unavailable", "metrics": {},
         }
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 1280 if clip_mode else 960)
-    if np is not None:
-        arr = np.asarray(work, dtype=np.uint8)
-        corner_flags, corner_risk = ([], 0.0) if clip_mode else _detect_corner_and_edge_logos(arr)
-        diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
-        border_flags, border_risk, border_metrics = (
-            ([], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0})
-            if clip_mode else _detect_archival_film_borders(arr)
-        )
-        visual_flags, visual_risk, visual_metrics = _detect_bright_wash_and_bg_faces(
-            arr, portrait_boxes=portrait_boxes, check_bright_wash=check_bright_wash, check_bg_faces=check_bg_faces,
-        )
-    else:
-        corner_flags, corner_risk = [], 0.0
-        diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
-        border_flags, border_risk, border_metrics = [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
-        visual_flags, visual_risk, visual_metrics = [], 0.0, {"text_zone_mean_luma": 0.0, "text_zone_bright_frac": 0.0, "bg_face_skin_frac": 0.0}
+    if np is None:
+        return {
+            "passed": False, "score": 0.0, "flags": ["numpy_unavailable"],
+            "ocr_used": False, "ocr_text": "", "ocr_summary": "numpy_unavailable",
+            "metrics": {"numpy_available": False},
+        }
+    arr = np.asarray(work, dtype=np.uint8)
+    corner_flags, corner_risk = ([], 0.0) if clip_mode else _detect_corner_and_edge_logos(arr)
+    diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
+    border_flags, border_risk, border_metrics = (
+        ([], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0})
+        if clip_mode else _detect_archival_film_borders(arr)
+    )
+    visual_flags, visual_risk, visual_metrics = _detect_bright_wash_and_bg_faces(
+        arr, portrait_boxes=portrait_boxes, check_bright_wash=check_bright_wash, check_bg_faces=check_bg_faces,
+    )
+    numpy_flags, numpy_risk = [], 0.0
 
     ocr_used, ocr_text, ocr_flags = False, "", []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
@@ -3747,11 +3935,15 @@ def screen_image_for_watermarks_and_logos(
     text_density = _measure_text_density(work)
     density_flags = [] if clip_mode else ([f"high_text_density:{text_density:.3f}"] if text_density > MAX_CLEAN_TEXT_DENSITY else [])
     density_risk = min(1.0, 0.50 + (text_density - MAX_CLEAN_TEXT_DENSITY) / 0.25) if density_flags else 0.0
-    flags = corner_flags + diag_flags + border_flags + visual_flags + ocr_flags + density_flags
+    flags = numpy_flags + corner_flags + diag_flags + border_flags + visual_flags + ocr_flags + density_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
     pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
-    clean_score = round(max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, visual_risk, ocr_risk, density_risk) + 0.10 * max(0, len(flags) - 1))), 4)
-    passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used)
+    clean_score = (
+        0.0
+        if numpy_flags
+        else round(max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, visual_risk, ocr_risk, density_risk, numpy_risk) + 0.10 * max(0, len(flags) - 1))), 4)
+    )
+    passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used) and (not numpy_flags)
     ocr_summary = "ocr_unavailable" if not ocr_used else (f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})" if ocr_flags else f"clean (0 flags, text_density={text_density:.3f})")
     return {
         "passed": passed, "score": clean_score, "flags": flags,
@@ -4615,14 +4807,16 @@ def _classify_provider_family(url_or_domain: str) -> str:
     return host
 
 
-def _upgrade_openverse_fullres_url(raw_url: str, allowed_domains) -> tuple[str, bool, str]:
+def _upgrade_openverse_fullres_url(raw_url: str, allowed_domains) -> tuple[str, bool, str, str]:
     """Upgrade Openverse thumbnail/IIIF URLs to full-resolution master URLs when allowlisted.
 
-    Returns ``(url, upgraded_flag, iiif_info_url)``.
+    Returns ``(url, upgraded_flag, iiif_info_url, upstream_provider)``.
+    Preserves explicit upstream provider tracking so Openverse results never silently
+    collapse into Wikimedia without source attribution.
     """
     url = str(raw_url or "").strip()
     if not url:
-        return "", False, ""
+        return "", False, "", ""
     if url.startswith("//"):
         url = "https:" + url
     elif url.startswith("http://"):
@@ -4631,6 +4825,7 @@ def _upgrade_openverse_fullres_url(raw_url: str, allowed_domains) -> tuple[str, 
     host = (parsed.hostname or "").lower()
     path = parsed.path or ""
     low_url = url.lower()
+    upstream = _classify_provider_family(host) or "openverse"
     # Wikimedia Commons /thumb/ URL -> original master file URL
     if host == "upload.wikimedia.org" and "/thumb/" in path:
         parts = path.split("/thumb/", 1)
@@ -4638,24 +4833,24 @@ def _upgrade_openverse_fullres_url(raw_url: str, allowed_domains) -> tuple[str, 
         if tail:
             master = f"https://upload.wikimedia.org{parts[0]}/{tail}"
             if is_url_allowed(master, allowed_domains):
-                return master, True, ""
+                return master, True, "", "wikimedia"
     # Library of Congress IIIF -> full native resolution
     if host == "tile.loc.gov" and "/image-services/iiif/" in low_url:
         if "/full/" in url:
             base = url.split("/full/", 1)[0]
-            return f"{base}/full/pct:100/0/default.jpg", True, f"{base}/info.json"
+            return f"{base}/full/pct:100/0/default.jpg", True, f"{base}/info.json", "loc"
         if low_url.endswith("/info.json"):
             base = url[:-len("/info.json")]
-            return f"{base}/full/pct:100/0/default.jpg", True, url
+            return f"{base}/full/pct:100/0/default.jpg", True, url, "loc"
     # Wellcome IIIF -> full max resolution
     if host == "iiif.wellcomecollection.org":
         if "/full/" in url:
             base = url.split("/full/", 1)[0]
-            return f"{base}/full/max/0/default.jpg", True, f"{base}/info.json"
+            return f"{base}/full/max/0/default.jpg", True, f"{base}/info.json", "wellcome"
         if low_url.endswith("/info.json"):
             base = url[:-len("/info.json")]
-            return f"{base}/full/max/0/default.jpg", True, url
-    return url, False, ""
+            return f"{base}/full/max/0/default.jpg", True, url, "wellcome"
+    return url, False, "", upstream
 
 
 def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, _query):
@@ -4667,7 +4862,7 @@ def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, 
         return None
     orig_candidate = str(item.get("original_url") or "").strip()
     base_url = orig_candidate if (orig_candidate and is_url_allowed(orig_candidate, allowed_domains)) else str(item.get("url") or "").strip()
-    url, upgraded, iiif_info_url = _upgrade_openverse_fullres_url(base_url, allowed_domains)
+    url, upgraded, iiif_info_url, upstream_provider = _upgrade_openverse_fullres_url(base_url, allowed_domains)
     if not url:
         return None
     w = 0 if upgraded else _safe_positive_int(item.get("width"))
@@ -4685,13 +4880,20 @@ def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, 
     if w <= 0 or h <= 0:
         return None
     title = str(item.get("title") or "")
-    creator = str(item.get("creator") or "Openverse Contributor")
+    creator = str(item.get("creator") or "Openverse Contributor").strip()
+    source_name = str(item.get("source") or item.get("provider") or upstream_provider or "openverse").strip()
     tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
-    return _make_candidate(
+    attr_source = f"Openverse/{source_name}" if source_name.lower() != "openverse" else "Openverse"
+    cand = _make_candidate(
         url, allowed_domains, w=w, h=h,
-        license_name=lic, attribution=f"{creator[:80]} via Openverse ({title[:80]})",
+        license_name=lic, attribution=f"{creator[:80]} via {attr_source} ({title[:80]})",
         title=title, description=tags, allow_unknown_dims=False, min_width=min_width, min_height=min_height,
     )
+    if cand is not None:
+        cand["openverse_source"] = source_name
+        cand["upstream_provider"] = upstream_provider
+        cand["source_provider"] = "openverse"
+    return cand
 
 
 _LOC_OPEN_RIGHTS_RE = re.compile(
@@ -5307,34 +5509,35 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
     "loc": _MediaProviderSpec(
         key="loc", stage_name="loc_search", label="LoC",
         api_url="https://www.loc.gov/photos/",
-        build_params=lambda q, _k: {"fo": "json", "q": q, "c": 8},
+        item_limit=20,
+        build_params=lambda q, _k: {"fo": "json", "q": q, "c": 20},
         extract_items=lambda d: (d or {}).get("results") or [],
         normalize_item=_norm_loc_item,
     ),
     "nasa": _MediaProviderSpec(
         key="nasa", stage_name="nasa_search", label="NASA Images",
         api_url="https://images-api.nasa.gov/search",
-        item_limit=6, concurrent_pool=_get_nasa_item_pool,
-        build_params=lambda q, _k: {"q": q, "media_type": "image", "page_size": 8},
+        item_limit=12, concurrent_pool=_get_nasa_item_pool,
+        build_params=lambda q, _k: {"q": q, "media_type": "image", "page_size": 20},
         extract_items=lambda d: ((d or {}).get("collection") or {}).get("items") or [],
         normalize_item=_norm_nasa_item,
     ),
     "wellcome": _MediaProviderSpec(
         key="wellcome", stage_name="wellcome_search", label="Wellcome Collection",
         api_url="https://api.wellcomecollection.org/catalogue/v2/images",
-        item_limit=10,
-        build_params=lambda q, _k: {"query": q, "locations.license": "cc-by,pdm,cc0", "pageSize": 10},
+        item_limit=15,
+        build_params=lambda q, _k: {"query": q, "locations.license": "cc-by,pdm,cc0", "pageSize": 20},
         extract_items=lambda d: (d or {}).get("results") or [],
         normalize_item=_norm_wellcome_item,
     ),
     "archive_org": _MediaProviderSpec(
         key="archive_org", stage_name="archive_org_search", label="Archive.org",
         api_url="https://archive.org/advancedsearch.php",
-        item_limit=6,
+        item_limit=12,
         build_params=lambda q, _k: {
             "q": f"({q}) AND mediatype:image AND licenseurl:*creativecommons.org*",
             "fl[]": ["identifier", "title", "description", "creator", "licenseurl"],
-            "rows": 8, "page": 1, "output": "json",
+            "rows": 20, "page": 1, "output": "json",
         },
         extract_items=lambda d: ((d or {}).get("response") or {}).get("docs") or [],
         normalize_item=_norm_archive_org_item,
@@ -5342,9 +5545,10 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
     "openverse": _MediaProviderSpec(
         key="openverse", stage_name="openverse_search", label="Openverse",
         api_url="https://api.openverse.org/v1/images/",
-        env_keys=("OPENVERSE_ACCESS_TOKEN",), require_credentials=False, max_retries=0,
+        env_keys=("OPENVERSE_ACCESS_TOKEN",), require_credentials=False, max_retries=2,
+        item_limit=20,
         build_params=lambda q, _k: {
-            "q": q, "license_type": "commercial,modification", "aspect_ratio": "wide", "size": "large", "page_size": 10,
+            "q": q, "license_type": "commercial,modification", "aspect_ratio": "wide", "size": "large", "page_size": 20,
         },
         build_headers=lambda k: {
             "User-Agent": PIPELINE_USER_AGENT,
@@ -5359,7 +5563,7 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
         api_url="https://pixabay.com/api/",
         env_keys=("PIXABAY_API_KEY",),
         build_params=lambda q, k: {
-            "key": k, "q": q, "image_type": "photo", "orientation": "horizontal", "safesearch": "true", "per_page": 10,
+            "key": k, "q": q, "image_type": "photo", "orientation": "horizontal", "safesearch": "true", "per_page": 20,
         },
         extract_items=lambda d: (d or {}).get("hits") or [],
         normalize_item=_norm_pixabay_item,
@@ -5368,7 +5572,7 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
         key="pexels", stage_name="pexels_search", label="Pexels",
         api_url="https://api.pexels.com/v1/search",
         env_keys=("PEXELS_API_KEY",),
-        build_params=lambda q, _k: {"query": q, "orientation": "landscape", "size": "large", "per_page": 10},
+        build_params=lambda q, _k: {"query": q, "orientation": "landscape", "size": "large", "per_page": 20},
         build_headers=lambda k: {"User-Agent": PIPELINE_USER_AGENT, "Authorization": k, "Accept": "application/json"},
         extract_items=lambda d: (d or {}).get("photos") or [],
         normalize_item=_norm_pexels_item,
@@ -5377,7 +5581,7 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
         key="unsplash", stage_name="unsplash_search", label="Unsplash",
         api_url="https://api.unsplash.com/search/photos",
         env_keys=("UNSPLASH_ACCESS_KEY",),
-        build_params=lambda q, _k: {"query": q, "orientation": "landscape", "content_filter": "high", "per_page": 10},
+        build_params=lambda q, _k: {"query": q, "orientation": "landscape", "content_filter": "high", "per_page": 20},
         build_headers=lambda k: {"User-Agent": PIPELINE_USER_AGENT, "Authorization": f"Client-ID {k}", "Accept-Version": "v1", "Accept": "application/json"},
         extract_items=lambda d: (d or {}).get("results") or [],
         normalize_item=_norm_unsplash_item,
@@ -5497,6 +5701,55 @@ _PROVIDER_PUBLIC_FETCHER_NAMES: dict[str, str] = {
 }
 
 
+def get_provider_health_report(
+    allowed_domains=None,
+    *,
+    candidate_counts: dict[str, dict[str, int]] | None = None,
+    tier_counts: dict[str, int] | None = None,
+) -> dict:
+    """Return structured provider-health diagnostics across all 10 allowlisted provider families.
+
+    Explicitly marks unset credentialed providers as ``skipped_missing_credentials`` with their
+    missing environment variable names instead of silently omitting them.
+    """
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    providers_out: dict[str, dict] = {}
+    active_keys: list[str] = []
+    skipped_keys: list[str] = []
+    for key, spec in _MEDIA_PROVIDER_SPECS.items():
+        has_cred = bool(_resolve_provider_credential(spec)) if spec.env_keys else True
+        domain_allowed = spec.is_wikimedia or is_url_allowed(spec.api_url, allowed)
+        if spec.env_keys and spec.require_credentials and not has_cred:
+            status = "skipped_missing_credentials"
+            skipped_keys.append(key)
+        elif not domain_allowed:
+            status = "skipped_not_allowlisted"
+            skipped_keys.append(key)
+        else:
+            status = "active"
+            active_keys.append(key)
+        counts = (candidate_counts or {}).get(key) or {}
+        providers_out[key] = {
+            "provider": key,
+            "label": spec.label,
+            "status": status,
+            "requires_credentials": bool(spec.env_keys and spec.require_credentials),
+            "missing_env_vars": list(spec.env_keys) if status == "skipped_missing_credentials" else [],
+            "max_retries": int(spec.max_retries),
+            "raw_candidates": int(counts.get("raw", 0)),
+            "accepted_candidates": int(counts.get("accepted", 0)),
+            "tier1_8k_candidates": int(counts.get("tier1_8k", 0)),
+            "tier2_4k_candidates": int(counts.get("tier2_4k", 0)),
+        }
+    return {
+        "total_providers": len(_MEDIA_PROVIDER_SPECS),
+        "active_providers": active_keys,
+        "skipped_providers": skipped_keys,
+        "providers": providers_out,
+        "tier_selection": dict(tier_counts or {"tier1_native_8k": 0, "tier2_native_4k": 0}),
+    }
+
+
 def _build_multidomain_providers(extra_providers=None):
     """Return ordered list of active multi-domain media providers based on declarative specs and env credentials."""
     providers = []
@@ -5590,6 +5843,7 @@ def fetch_multidomain_4k_candidates(
     *,
     context_ar="",
     motif="",
+    subject_tag="",
     used_urls=None,
     timeout=8,
     error_sink=None,
@@ -5597,8 +5851,9 @@ def fetch_multidomain_4k_candidates(
     extra_providers=None,
     min_width=MIN_REMOTE_WIDTH,
     min_height=MIN_REMOTE_HEIGHT,
+    provider_health_out: dict | None = None,
 ):
-    """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker."""
+    """Deterministic relevance-first two-tier (8K Tier 1 / 4K Tier 2) multi-domain aggregator & ranker."""
     require_online("multidomain 4K candidate search")
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     providers = _build_multidomain_providers(extra_providers)
@@ -5628,8 +5883,24 @@ def fetch_multidomain_4k_candidates(
                     break
 
     band_millipoints = max(1, int(round(SEMANTIC_SCORE_BAND_WIDTH * 1000)))
+    prov_counts: dict[str, dict[str, int]] = {}
+    tier_counts = {"tier1_native_8k": 0, "tier2_native_4k": 0}
     for cand in scored:
-        cand["provider_family"] = _classify_provider_family(cand.get("url") or cand.get("source_domain") or "")
+        pfam = cand.get("source_provider") or _classify_provider_family(cand.get("url") or cand.get("source_domain") or "")
+        cand["provider_family"] = pfam
+        res_tier = 1 if cand.get("is_8k") else (2 if cand.get("is_4k") else 3)
+        cand["resolution_tier"] = res_tier
+        bucket = prov_counts.setdefault(pfam, {"raw": 0, "accepted": 0, "tier1_8k": 0, "tier2_4k": 0})
+        bucket["raw"] += 1
+        if cand.get("_rel_accepted"):
+            bucket["accepted"] += 1
+            if res_tier == 1:
+                bucket["tier1_8k"] += 1
+                tier_counts["tier1_native_8k"] += 1
+            elif res_tier == 2:
+                bucket["tier2_4k"] += 1
+                tier_counts["tier2_native_4k"] += 1
+
     scored.sort(
         key=lambda c: (
             1 if c.get("_rel_accepted") else 0,
@@ -5652,7 +5923,7 @@ def fetch_multidomain_4k_candidates(
         slot_key = (acc_i, band_i, is8k_i, prov)
         prov_rank = band_provider_counts.get(slot_key, 0)
         band_provider_counts[slot_key] = prov_rank + 1
-        div_bonus = 0.04 if (is8k_i and prov_rank == 0 and prov in _KEYLESS_DIVERSITY_PROVIDERS) else 0.0
+        div_bonus = 0.04 if (prov_rank == 0 and prov in _KEYLESS_DIVERSITY_PROVIDERS) else 0.0
         rank_meta[cand.get("url", "")] = (prov_rank, float(cand.get("semantic_score", 0.0)) + div_bonus)
 
     scored.sort(
@@ -5669,6 +5940,11 @@ def fetch_multidomain_4k_candidates(
         ),
         reverse=True,
     )
+    if isinstance(provider_health_out, dict):
+        provider_health_out.clear()
+        provider_health_out.update(
+            get_provider_health_report(allowed, candidate_counts=prov_counts, tier_counts=tier_counts)
+        )
     return scored
 
 
@@ -6714,8 +6990,30 @@ def _strip_tracking_query_params(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, parts.fragment))
 
 
+_CANONICAL_PROVIDER_SOURCE_CATEGORIES: dict[str, str] = {
+    "wikimedia": "wikimedia",
+    "nasa": "nasa",
+    "loc": "loc",
+    "wellcome": "wellcome",
+    "archive_org": "archive_org",
+    "openverse": "openverse",
+    "smithsonian": "archive",
+    "pexels": "stock",
+    "pixabay": "stock",
+    "unsplash": "stock",
+}
+
+
+def _canonical_source_category(url_or_domain: str, fallback: str = "real_photo") -> str:
+    """Return canonical provider-family ``source_category`` for a remote photo URL or host."""
+    pfam = _classify_provider_family(url_or_domain)
+    if pfam in _CANONICAL_PROVIDER_SOURCE_CATEGORIES:
+        return _CANONICAL_PROVIDER_SOURCE_CATEGORIES[pfam]
+    return fallback or "real_photo"
+
+
 def normalize_manifest_entry(rec: dict) -> dict:
-    """Return a single canonical 36-key manifest entry with legacy 4K fields removed, clean URLs, and zero key drift."""
+    """Return a single canonical manifest entry with unified source_type='real_photo', canonical source_category, clean URLs, and zero key drift."""
     src_w = int(rec.get("source_width") or rec.get("width") or 0)
     src_h = int(rec.get("source_height") or rec.get("height") or 0)
     plate_w = int(rec.get("plate_width") or DEFAULT_W)
@@ -6734,13 +7032,24 @@ def normalize_manifest_entry(rec: dict) -> dict:
     if not screening_method or screening_method.lower().startswith("automated_"):
         raw_vv = False
     clean_source_url = _strip_tracking_query_params(str(rec.get("source_url") or ""))
+    src_domain = str(rec.get("source_domain") or "").strip()
+    if not src_domain and clean_source_url:
+        src_domain = (urlparse(clean_source_url).netloc or "").lower()
+    # Unify remote photo source_type to "real_photo" and canonicalize source_category per provider family
+    is_remote_photo = is_remote_or_real_photo_record(rec)
+    unified_src_type = "real_photo" if (is_remote_photo and src_type.strip().lower() in ("remote", "real_photo", "")) else src_type
+    unified_src_cat = (
+        _canonical_source_category(clean_source_url or src_domain, fallback=src_cat or "real_photo")
+        if (is_remote_photo and (clean_source_url or src_domain))
+        else src_cat
+    )
     normalized = {
         "path": str(rec.get("path") or "").strip(),
         "query": str(rec.get("query") or ""),
         "context_ar": str(rec.get("context_ar") or ""),
-        "source_type": str(rec.get("source_type") or ""),
-        "source_category": str(rec.get("source_category") or ""),
-        "source_domain": str(rec.get("source_domain") or ""),
+        "source_type": unified_src_type,
+        "source_category": unified_src_cat,
+        "source_domain": src_domain,
         "source_url": clean_source_url,
         "license": str(rec.get("license") or ""),
         "attribution": str(rec.get("attribution") or ""),
@@ -6934,6 +7243,20 @@ def _resolve_cached_asset(
         _ms_append_err(fallback_errors, "cached_byte_cap", "FileTooLarge", f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})")
         return None
     cached_rec = (manifest_index if manifest_index is not None else _load_manifest_index()).get(norm_rel)
+    expected_sha = str((cached_rec or {}).get("content_sha256") or "").strip().lower()
+    if expected_sha and content_sha256.lower() != expected_sha:
+        logger.warning(
+            "Cached asset %s content_sha256 mismatch (disk=%s != manifest=%s); discarding stale file and re-fetching.",
+            norm_rel, content_sha256[:12], expected_sha[:12],
+        )
+        dest.unlink(missing_ok=True)
+        _ms_append_err(
+            fallback_errors,
+            "cached_sha256_mismatch",
+            "SHA256Mismatch",
+            f"stale cached file sha256 {content_sha256[:12]} != pinned {expected_sha[:12]}",
+        )
+        return None
     verdict = None
     if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
         w, h = int(cached_rec["source_width"]), int(cached_rec["source_height"])
@@ -6975,7 +7298,7 @@ def _resolve_cached_asset(
         )
     base_meta = {
         "path": norm_rel, "query": query, "context_ar": ar_desc,
-        "source_type": "remote" if pinned else "cached", "source_category": src_cat,
+        "source_type": "real_photo" if pinned else "cached", "source_category": src_cat,
         "source_domain": str(cached_rec.get("source_domain") or "local-cache") if pinned else "local-cache",
         "source_url": str(cached_rec.get("source_url") or "") if pinned else "",
         "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
@@ -7541,6 +7864,9 @@ _SUPPORTED_SERIES_HOSTS = frozenset({
     "api.openverse.org",
     "openverse.org",
     "live.staticflickr.com",
+    "iiif.wellcomecollection.org",
+    "archive.org",
+    "ids.si.edu",
 })
 _NASA_ISS_SERIES_RE = re.compile(
     r"(?:^|[\s_./(-])iss\d{2,3}[_-]?e[_-]?\d+|"
@@ -7557,18 +7883,25 @@ _CANONICAL_LANDMARK_SERIES_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("shikh_mosque_houmet_souk", re.compile(r"(?:^|[\s_./,-])shikh[\s_-]+mosque[\s_-]+houmet[\s_-]+souk(?:[\s_./,-]|$)", re.IGNORECASE)),
     ("schloss_neumarkt", re.compile(r"(?:^|[\s_./,-])schloss[\s_-]+neumarkt(?:[\s_./,-]|$)", re.IGNORECASE)),
     ("ziggurat_of_ur", re.compile(r"(?:^|[\s_./,-])ziggurat[\s_-]+of[\s_-]+ur(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("hatra_nineveh", re.compile(r"(?:الحضر|(?:^|[\s_./,-])hatra(?:[\s_./,-]|$))", re.IGNORECASE)),
+    ("biblioteca_palafoxiana_puebla", re.compile(r"(?:^|[\s_./,-])biblioteca[\s_-]+(?:palafoxiana|\(puebla\))(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("disney_galactic_starcruiser", re.compile(r"(?:^|[\s_./,-])(?:galactic[\s_-]+starcruiser|star[\s_-]+wars[\s_-]+halcyon)(?:[\s_./,-]|$)", re.IGNORECASE)),
 )
 _STRUCTURED_LOCATION_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("jordan_amman", ("amman", "jordan", "umayyad palace", "citadel mountain")),
     ("finland_saynatsalo", ("saynatsalo", "finland")),
     ("tunisia_houmet_souk", ("houmet souk", "djerba", "tunisia", "tunis")),
     ("italy_turin", ("turin", "torino", "palazzo reale", "italy")),
-    ("russia_hermitage", ("hermitage", "saint petersburg", "st petersburg", "yekaterinburg", "russia", "elektronika")),
-    ("germany", ("espenhain", "kombinat espenhain", "schloss neumarkt", "neumarkt", "dusseldorf", "rostock", "heidehof", "germany")),
+    ("russia_moscow", ("moscow", "kremlin", "vysotsky", "aptekarsky", "hermitage", "saint petersburg", "st petersburg", "yekaterinburg", "sverdlovsk", "russia", "russian", "ussr", "soviet", "elektronika")),
+    ("china_stations", ("xiangyangdong", "railway station", "beijing", "shenzhen", "shanghai", "guangzhou", "macau", "china", "chinese")),
+    ("uk_parliament", ("welsh parliament", "senedd", "westminster", "royal visit", "king charles", "conwy", "wales", "london", "united kingdom")),
+    ("mexico_puebla", ("puebla", "palafoxiana", "biblioteca palafoxiana", "mexico")),
+    ("netherlands_texel", ("texel", "oudeschild", "north holland", "netherlands")),
+    ("germany", ("espenhain", "kombinat espenhain", "schloss neumarkt", "neumarkt", "dusseldorf", "rostock", "heidehof", "dresden", "germany")),
     ("morocco", ("marrakech", "marrakesh", "rabat", "morocco")),
     ("kuwait", ("mubarakiya", "kuwait")),
-    ("spain", ("castro urdiales", "spain")),
-    ("iran", ("golestan palace", "tehran", "iran")),
+    ("spain", ("castro urdiales", "madrid", "plaza mayor", "spain")),
+    ("iran", ("golestan palace", "tehran", "montazer ghaem", "iran")),
     ("uae", ("abu dhabi", "sharjah", "dubai", "united arab emirates", "uae")),
     ("croatia", ("croatia", "split", "dubrovnik", "rijeka", "zagreb")),
     ("mosul", ("mosul", "الموصل")),
@@ -7578,14 +7911,12 @@ _STRUCTURED_LOCATION_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("brussels", ("brussels", "bruges", "belgium")),
     ("poland", ("sanok", "poland", "poland25")),
     ("ukraine", ("truskavets", "ukraine")),
-    ("beijing", ("beijing", "china")),
     ("australia", ("australia",)),
     ("oman_muscat", ("muscat", "oman")),
     ("libya_benghazi", ("benghazi", "libya")),
     ("czech_prague", ("pankrac", "prague", "czech")),
     ("hungary_budapest", ("hungarian parliament", "budapest", "hungary")),
-    ("brazil_curitiba", ("curitiba", "brazil")),
-    ("uk_wales", ("conwy", "wales")),
+    ("brazil_curitiba", ("curitiba", "rio de janeiro", "brazil")),
     ("uganda", ("kiboga", "kiwangala", "uganda")),
     ("serbia_belgrade", ("belgrad", "belgrade", "serbia")),
     ("india", ("jodhpur", "rajasthan", "amravati", "india")),
@@ -7596,12 +7927,21 @@ _STRUCTURED_LOCATION_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
 _STRUCTURED_LANDMARK_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("iraq_museum", ("iraq museum",)),
     ("bab_al_wastani", ("الباب الوسطاني", "bab al wastani", "al wastani")),
+    ("hatra_nineveh", ("hatra", "الحضر")),
+    ("disney_starcruiser", ("galactic starcruiser", "star wars", "halcyon", "disney")),
 )
 
-_WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited)$", re.IGNORECASE)
+_WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited|north|south|east|west|facade)$", re.IGNORECASE)
+_WIKIMEDIA_DIRECTION_PREFIX_RE = re.compile(r"^(?:(?:facade|front|rear|north|south|east|west)[,\s_-]+)+", re.IGNORECASE)
+_WIKIMEDIA_DIRECTION_PAREN_RE = re.compile(r"[\s_-]*\(\s*(?:n|s|e|w|ne|nw|se|sw|north|south|east|west|facade|front|rear)\s*\)", re.IGNORECASE)
+_WIKIMEDIA_ROMAN_SUFFIX_RE = re.compile(r"[\s_-]+(?:x|ix|viii|vii|vi|v|iv|iii|ii|i)$", re.IGNORECASE)
 _WIKIMEDIA_CATALOG_SUFFIX_RE = re.compile(r"[\s_-]+(?:lccn|loc|nara)[\s_-]*\d{4,12}$", re.IGNORECASE)
 _WIKIMEDIA_FLICKR_ID_SUFFIX_RE = re.compile(r"[\s_-]+\d{7,12}(?:[\s_-]+[a-z0-9]{1,3})?$", re.IGNORECASE)
 _NASA_VARIANT_SUFFIX_RE = re.compile(r"~(?:orig|large|medium|small|thumb)$", re.IGNORECASE)
+_SHORT_STEM_STOPWORDS = frozenset({
+    "file", "image", "photo", "img", "dsc", "pic", "view", "scan", "page",
+    "shot", "test", "copy", "edit", "crop", "main", "part", "item", "temp", "data",
+})
 
 
 def _extract_provider_series_filename(parsed) -> str:
@@ -7648,21 +7988,29 @@ def normalize_wikimedia_series_stem(src_url: str) -> str:
             return canonical
 
     stem = folded_stem
+    stem = _WIKIMEDIA_DIRECTION_PAREN_RE.sub("", stem)
+    stem = _WIKIMEDIA_DIRECTION_PREFIX_RE.sub("", stem)
+    # Strip trailing parentheticals and Roman numerals iteratively (e.g. Biblioteca_(Puebla)_I/II/III)
     while True:
-        stripped = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
-        if stripped == stem:
+        prev = stem
+        stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+        stem = _WIKIMEDIA_ROMAN_SUFFIX_RE.sub("", stem)
+        stem = _WIKIMEDIA_CATALOG_SUFFIX_RE.sub("", stem)
+        stem = _WIKIMEDIA_FLICKR_ID_SUFFIX_RE.sub("", stem)
+        stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
+        if stem == prev:
             break
-        stem = stripped
-    stem = _WIKIMEDIA_CATALOG_SUFFIX_RE.sub("", stem)
-    stem = _WIKIMEDIA_FLICKR_ID_SUFFIX_RE.sub("", stem)
-    stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_CAMERA_PREFIX_RE.sub("", stem)
+    stem = _WIKIMEDIA_DIRECTION_PREFIX_RE.sub("", stem)
     stem = re.sub(r"(?<=[a-z])\d{1,2}(?=[\s_-]|$)", "", stem)
     stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
+    stem = _WIKIMEDIA_ROMAN_SUFFIX_RE.sub("", stem)
     if _MOSQUE_CLUSTER_RE.search(stem):
         stem = _WIKIMEDIA_ARCH_SUBVIEW_RE.sub("", stem)
     stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
-    return stem if len(stem) >= 8 else ""
+    if len(stem) < 4 or stem in _SHORT_STEM_STOPWORDS:
+        return ""
+    return stem
 
 
 normalize_media_series_stem = normalize_wikimedia_series_stem
@@ -7700,30 +8048,36 @@ def _matches_cluster_term(norm_blob: str, term: str) -> bool:
 
 
 def _extract_subject_cluster_key(rec: dict) -> str:
-    """Deterministic offline structured geographic, landmark, and mosque cluster classifier
-    honoring explicit shot query intent."""
+    """Deterministic offline structured geographic, landmark, and mosque cluster classifier.
+
+    Evaluates ``loc_requested`` exclusively against immutable ``context_ar`` (and ``subject_tag``)
+    — never ``query`` — so overwritten foreign-city queries can never disable location cluster caps.
+    """
     url = str(rec.get("source_url") or "")
     fname = unquote(urlparse(url).path.rsplit("/", 1)[-1]) if url else ""
     raw_blob = " ".join((fname, str(rec.get("attribution") or ""), str(rec.get("categories") or "")))
     norm_blob = re.sub(r"[^a-z0-9\u0600-\u06FF]+", " ", _fold_latin_diacritics(raw_blob).lower()).strip()
-    raw_query = " ".join((str(rec.get("query") or ""), str(rec.get("context_ar") or "")))
-    norm_query = re.sub(r"[^a-z0-9\u0600-\u06FF]+", " ", _fold_latin_diacritics(raw_query).lower()).strip()
+    context_ar = str(rec.get("context_ar") or "").strip()
+    subject_tag = str(rec.get("subject_tag") or "").strip()
+    imm_sem, imm_raw = _extract_immutable_editorial_tokens(context_ar=context_ar, subject_tag=subject_tag)
+    imm_text = " ".join((context_ar, subject_tag, " ".join(sorted(imm_raw)), " ".join(sorted(t for t in imm_sem if t.isascii()))))
+    norm_ctx = re.sub(r"[^a-z0-9\u0600-\u06FF]+", " ", _fold_latin_diacritics(imm_text).lower()).strip()
 
     matched_loc = ""
     loc_requested = False
     for cluster_key, terms in _STRUCTURED_LOCATION_CLUSTERS:
         if any(_matches_cluster_term(norm_blob, t) for t in terms):
             matched_loc = cluster_key
-            loc_requested = any(_matches_cluster_term(norm_query, t) for t in terms)
+            loc_requested = bool(norm_ctx) and any(_matches_cluster_term(norm_ctx, t) for t in terms)
             break
 
-    if _MOSQUE_CLUSTER_RE.search(raw_blob) and not _MOSQUE_CLUSTER_RE.search(raw_query):
+    if _MOSQUE_CLUSTER_RE.search(raw_blob) and not _MOSQUE_CLUSTER_RE.search(context_ar):
         return f"mosque:{matched_loc or 'generic'}"
     if matched_loc and not loc_requested:
         return f"location:{matched_loc}"
     for landmark_key, terms in _STRUCTURED_LANDMARK_CLUSTERS:
         if any(_matches_cluster_term(norm_blob, t) for t in terms):
-            if not any(_matches_cluster_term(norm_query, t) for t in terms):
+            if not (norm_ctx and any(_matches_cluster_term(norm_ctx, t) for t in terms)):
                 return f"landmark:{landmark_key}"
     return ""
 
@@ -7825,7 +8179,9 @@ def _audit_manifest_entry_relevance(
         "width": sw,
         "height": sh,
     }
-    ev = score_candidate_relevance(query, cand, context_ar=context_ar, motif=motif)
+    ev = score_candidate_relevance(
+        query, cand, context_ar=context_ar, motif=motif, subject_tag=str(rec.get("subject_tag") or ""),
+    )
     reasons = list(ev.get("rejection_reasons") or [])
     if query_echo_stuffed and "query_echo_stuffed" not in reasons:
         reasons.append("query_echo_stuffed")
@@ -7843,6 +8199,7 @@ def _audit_manifest_entry_relevance(
         "computed_score": computed,
         "domain_mismatch": "semantic_domain_mismatch" in reasons,
         "weak_overlap": "weak_semantic_overlap" in reasons,
+        "filename_copied_query": "filename_copied_query" in reasons,
         "query_echo_stuffed": query_echo_stuffed,
         "score_drift": score_drift,
         "rejection_reasons": reasons,
@@ -7884,12 +8241,53 @@ def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str]
     return miswired_paths, violations
 
 
+_GENERIC_PHOTOGRAPHER_NAMES = frozenset({
+    "wikimedia", "wikimedia commons", "commons", "nasa", "library of congress",
+    "loc", "wellcome", "wellcome collection", "openverse", "openverse contributor",
+    "archive org", "internet archive", "smithsonian", "unknown", "anonymous",
+    "public domain", "government", "existing verified asset", "cached in assets real",
+    "various", "staff", "photographer", "author", "uploader", "user",
+})
+_CATEGORY_AUTHOR_RE = re.compile(
+    r"(?:photographs|photos|files|images|works)\s+by\s+([A-Za-z0-9][A-Za-z0-9 ._-]{2,48}?)(?:,|;|\||$)",
+    re.IGNORECASE,
+)
+
+
+def _extract_photographer_cluster_key(rec: dict) -> str:
+    """Extract a normalized photographer/uploader cluster key from attribution and categories."""
+    cats = str(rec.get("categories") or "")
+    m_cat = _CATEGORY_AUTHOR_RE.search(cats)
+    raw_author = m_cat.group(1).strip() if m_cat else ""
+    if not raw_author:
+        attr = str(rec.get("attribution") or "").strip()
+        if attr:
+            # Strip trailing parentheticals, license suffixes, and provider suffixes
+            head = re.split(r"\s+(?:via|from)\s+|\s*/\s*|\s*\|\s*|\s*—\s*|\s*–\s*", attr, maxsplit=1)[0]
+            head = re.sub(r"^(?:photo(?:graph)?\s+by|by|credit:?|image\s+by)\s+", "", head, flags=re.IGNORECASE)
+            head = re.sub(r"\s*\([^)]*\)\s*", " ", head).strip(" ,;:-_")
+            # Only treat attribution prefix as a photographer name when it looks like a creator credit
+            # (i.e. attribution explicitly had a separator like ' / ', ' via ', 'by ', or is short 2-3 word name)
+            has_credit_marker = bool(
+                re.search(r"(?:^|\s)(?:by|via)\s|(?:\s/\s|\s\|\s)", attr, re.IGNORECASE)
+            )
+            if has_credit_marker and head:
+                raw_author = head
+    if not raw_author:
+        return ""
+    norm = re.sub(r"[^a-z0-9]+", " ", _fold_latin_diacritics(raw_author).lower()).strip()
+    if len(norm) < 4 or norm in _GENERIC_PHOTOGRAPHER_NAMES or norm.isdigit():
+        return ""
+    return f"photographer:{norm.replace(' ', '_')}"
+
+
 def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
-    """Flag Wikimedia filename stems or mosque/foreign-location photo clusters recycled across
-    more than `max_series_reuse` manifest entries, exact plate reuse across adjacent shots,
+    """Flag Wikimedia filename stems, photographer/uploader clusters, or mosque/foreign-location photo clusters
+    recycled across more than `max_series_reuse` manifest entries, exact plate reuse across adjacent shots,
     or shared series stems across consecutive or split-plate shots."""
     stem_groups: dict[str, list[str]] = {}
     cluster_groups: dict[str, list[str]] = {}
+    photographer_groups: dict[str, list[str]] = {}
     shot_plates: dict[tuple[tuple[int, str], str], list[tuple[str, str, str, str]]] = {}
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
@@ -7908,6 +8306,9 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
         cluster = _extract_subject_cluster_key(rec)
         if cluster:
             cluster_groups.setdefault(cluster, []).append(label)
+        photog = _extract_photographer_cluster_key(rec)
+        if photog:
+            photographer_groups.setdefault(photog, []).append(label)
     violations: list[str] = []
     for stem, labels in sorted(stem_groups.items()):
         if len(labels) > max_series_reuse:
@@ -7919,6 +8320,12 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
         if len(labels) > max_series_reuse:
             violations.append(
                 f"subject-cluster reuse limit exceeded ({len(labels)} > {max_series_reuse}) for cluster {cluster!r}: "
+                + ", ".join(labels[:5])
+            )
+    for photog, labels in sorted(photographer_groups.items()):
+        if len(labels) > max_series_reuse:
+            violations.append(
+                f"photographer-cluster reuse limit exceeded ({len(labels)} > {max_series_reuse}) for {photog!r}: "
                 + ", ".join(labels[:5])
             )
 
@@ -8032,6 +8439,7 @@ def audit_manifest_themes_parity(
     drifted_queries: list[str] = []
     drifted_context_ar: list[str] = []
     denylisted_theme_queries: list[str] = []
+    filename_copied_theme_queries: list[str] = []
     for t_stem, t_entry in themes_data.items():
         if t_stem in _RETIRED_THEME_KEYS or not isinstance(t_entry, dict):
             continue
@@ -8056,6 +8464,18 @@ def audit_manifest_themes_parity(
                 drifted_queries.append(stem)
                 if p_str not in theme_drift_paths:
                     theme_drift_paths.append(p_str)
+            else:
+                is_copied, _ratio = _detect_filename_copied_query(
+                    str(t_val.get("query") or ""),
+                    source_url=str(e.get("source_url") or ""),
+                    attribution=str(e.get("attribution") or ""),
+                    context_ar=str(t_val.get("context_ar") or e.get("context_ar") or ""),
+                    subject_tag=str(e.get("subject_tag") or ""),
+                )
+                if is_copied:
+                    filename_copied_theme_queries.append(stem)
+                    if p_str not in theme_drift_paths:
+                        theme_drift_paths.append(p_str)
         if "context_ar" in t_val:
             if str(e.get("context_ar") or "").strip() != str(t_val.get("context_ar") or "").strip():
                 drifted_context_ar.append(stem)
@@ -8065,6 +8485,11 @@ def audit_manifest_themes_parity(
         violations.append(
             f"media_themes.json query drift on {len(drifted_queries)} stem(s): "
             + ", ".join(sorted(drifted_queries)[:5])
+        )
+    if filename_copied_theme_queries:
+        violations.append(
+            f"media_themes.json filename-copied query lockstep violation on {len(filename_copied_theme_queries)} stem(s): "
+            + ", ".join(sorted(filename_copied_theme_queries)[:5])
         )
     if drifted_context_ar:
         violations.append(
@@ -8202,6 +8627,7 @@ def _build_preflight_report(
         **st, **hyd,
         "provider_counts": prov_counts,
         "provider_diversity_count": len(prov_counts),
+        "provider_health": get_provider_health_report(),
         "dominant_provider": dom_prov,
         "dominant_provider_share": dom_share,
         "single_provider_dominance": single_dom,
@@ -8737,6 +9163,18 @@ def audit_manifest_query_stuffing(
             violations.append(f"{label}: query-stuffing detected (comma-delimited tag list in query)")
         elif len(toks) >= 4 and (len(toks) - len(set(toks))) >= 2:
             violations.append(f"{label}: query-stuffing detected (repeated duplicate tokens in query {q[:48]!r})")
+        is_copied, copy_ratio = _detect_filename_copied_query(
+            q,
+            source_url=url,
+            attribution=str(entry.get("attribution") or ""),
+            context_ar=str(entry.get("context_ar") or ""),
+            subject_tag=str(entry.get("subject_tag") or ""),
+        )
+        if is_copied:
+            violations.append(
+                f"{label}: filename-copied query detected (overlap={copy_ratio:.0%}) "
+                f"without matching immutable context_ar/subject_tag anchors"
+            )
         norm_q = " ".join(toks)
         if norm_q:
             query_groups.setdefault(norm_q, []).append((label, url))
@@ -9586,7 +10024,7 @@ def _upgrade_single_entry_to_8k(
             norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains, ai_provider=ai_provider,
             used_urls=used_urls, timeout=timeout, strict=False, check_aesthetic_harmony=check_aesthetic_harmony,
             min_width=NATIVE_8K_WIDTH, min_height=NATIVE_8K_HEIGHT, min_aspect=MIN_REMOTE_ASPECT,
-            remote_source_type="remote", allow_procedural_fallback=False,
+            remote_source_type="real_photo", allow_procedural_fallback=False,
         )
         new_w, new_h = int(meta.get("source_width") or 0), int(meta.get("source_height") or 0)
         plate_w, plate_h = int(meta.get("plate_width") or DEFAULT_W), int(meta.get("plate_height") or DEFAULT_H)

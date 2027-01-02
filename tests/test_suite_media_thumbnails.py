@@ -905,7 +905,7 @@ def test_openverse_token_gate_and_429_fast_fail(monkeypatch, make_fake_resolve_b
     smoke_no_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
     assert "openverse" in {p["provider"] for p in smoke_no_tok["providers"]}
     monkeypatch.undo()
-    # 2. Token unset + HTTP 429 -> keyless request omits Authorization header and fails fast with max_retries=0
+    # 2. Token unset + HTTP 429 -> keyless request omits Authorization header and retries with max_retries=2
     monkeypatch.delenv("OPENVERSE_ACCESS_TOKEN", raising=False)
     sleep_calls: list[float] = []
     req_attempts: list[dict] = []
@@ -919,16 +919,17 @@ def test_openverse_token_gate_and_429_fast_fail(monkeypatch, make_fake_resolve_b
     monkeypatch.setattr(media_selector, "resolve_and_validate_remote_url", make_fake_resolve_background(dns_ip="93.184.216.34"))
     monkeypatch.setattr(media_selector.time, "sleep", lambda s: sleep_calls.append(s))
     assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
-    assert len(req_attempts) == 1
+    assert len(req_attempts) == 3
     assert "Authorization" not in req_attempts[0]["headers"]
-    assert sleep_calls == []
-    # 3. Token set + HTTP 429 -> Bearer auth sent, max_retries=0, zero retry sleeps, single attempt
+    assert len(sleep_calls) == 2
+    # 3. Token set + HTTP 429 -> Bearer auth sent, max_retries=2 (3 attempts)
     req_attempts.clear()
+    sleep_calls.clear()
     monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
     assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
-    assert len(req_attempts) == 1
+    assert len(req_attempts) == 3
     assert req_attempts[0]["headers"].get("Authorization") == "Bearer test-ov-token-123"
-    assert sleep_calls == []
+    assert len(sleep_calls) == 2
 
 
 def test_resolve_aesthetic_background_persists_screening_telemetry_and_propagates_8k(tmp_path: Path, patch_attrs):
@@ -3485,14 +3486,14 @@ def test_get_tesseract_langs_fails_closed_on_missing_packs(monkeypatch):
     assert media_selector._get_tesseract_langs() == "+".join(media_selector.REQUIRED_TESSERACT_LANGS)
 
 
-def test_download_verified_image_preserves_raw_bytes_and_sha256_when_uncropped(tmp_path, monkeypatch):
+@pytest.mark.requires_pil
+def test_download_verified_image_preserves_raw_bytes_and_sha256_when_uncropped(tmp_path, monkeypatch, pil_image):
     """Uncropped downloads with matching format and normal orientation must preserve exact bytes & SHA-256."""
     import hashlib
     import io
-    from PIL import Image
 
     buf = io.BytesIO()
-    Image.new("RGB", (64, 48), (24, 48, 96)).save(buf, format="JPEG", quality=85)
+    pil_image.new("RGB", (64, 48), (24, 48, 96)).save(buf, format="JPEG", quality=85)
     raw_bytes = buf.getvalue()
     expected_sha = hashlib.sha256(raw_bytes).hexdigest()
 
@@ -3543,6 +3544,235 @@ def test_clip_mode_ocr_strips_arabic_ui_bleed_but_fails_closed_on_real_foreign_t
         real_cleaned = media_selector._strip_clip_arabic_ocr_bleed(real_sample)
         flags = media_selector.scan_ocr_foreign_text(real_cleaned)
         assert any(f.startswith(expected_prefix) for f in flags), (real_sample, flags)
+
+
+def test_editorial_query_lock_blocks_filename_copied_queries_and_geo_brand_bypass():
+    """Filename-copied queries must never bypass relevance, foreign-geo, or corporate-brand checks."""
+    # 1. PR #615-style celebrity filename copied into query (Tony Tornado / Silvio Santos)
+    cand_celeb = {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Tony_Tornado_e_S%C3%ADlvio_Santos_restored.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "title": "Tony Tornado e Silvio Santos restored.jpg",
+        "description": "Tony Tornado e Silvio Santos television show in Brazil",
+        "categories": "People of Brazil, Television in Brazil",
+        "license": "CC BY-SA 4.0",
+        "width": 8192,
+        "height": 5464,
+    }
+    ev_celeb = media_selector.score_candidate_relevance(
+        "tony tornado silvio santos restored",
+        cand_celeb,
+        context_ar="تأسيس شركة وطنية للتحول الرقمي في العراق",
+        subject_tag="baghdad_corporate",
+    )
+    assert ev_celeb["accepted"] is False
+    assert "filename_copied_query" in ev_celeb["rejection_reasons"]
+
+    # 2. Foreign city/landmark token copied into query MUST NOT subtract from FOREIGN_CITY_LANDMARK_TOKENS
+    cand_moscow = {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Moscow_Kremlin_night.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "title": "Moscow Kremlin night.jpg",
+        "description": "Moscow Kremlin skyline in Russia",
+        "categories": "Buildings in Moscow, Russia",
+        "license": "CC BY-SA 4.0",
+        "width": 8192,
+        "height": 5464,
+    }
+    ev_moscow = media_selector.score_candidate_relevance(
+        "moscow kremlin night architecture",
+        cand_moscow,
+        context_ar="بغداد — وزارة الاقتصاد الرقمي",
+        subject_tag="baghdad_skyline",
+    )
+    assert ev_moscow["accepted"] is False
+    assert "geographic_mismatch" in ev_moscow["rejection_reasons"]
+
+    # 3. Corporate brand token copied into query MUST NOT subtract from CORPORATE_BRAND_TOKENS
+    cand_brand = {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Microsoft_Office_Headquarters.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "title": "Microsoft Office Headquarters.jpg",
+        "description": "Microsoft corporate campus building",
+        "categories": "Microsoft buildings",
+        "license": "CC BY-SA 4.0",
+        "width": 8192,
+        "height": 5464,
+    }
+    ev_brand = media_selector.score_candidate_relevance(
+        "microsoft corporate building",
+        cand_brand,
+        context_ar="مبنى حكومي رقمي في العراق",
+        subject_tag="gov_building",
+    )
+    assert ev_brand["accepted"] is False
+    assert any(
+        r in ("corporate_brand_mismatch", "semantic_domain_mismatch", "filename_copied_query")
+        for r in ev_brand["rejection_reasons"]
+    ), ev_brand["rejection_reasons"]
+
+    # 4. audit_manifest_query_stuffing flags filename-copied manifest entries
+    stuffed_entry = {
+        "path": "ch08_10/s56_the_company.jpg",
+        "query": "tony tornado silvio santos restored",
+        "context_ar": "شركة حكومية رقمية في بغداد",
+        "subject_tag": "baghdad_corporate",
+        "source_url": cand_celeb["url"],
+        "attribution": "Tony Tornado e Silvio Santos / Wikimedia Commons",
+        "description": cand_celeb["description"],
+        "categories": cand_celeb["categories"],
+        "source_width": 8192,
+        "source_height": 5464,
+        "license": "CC BY-SA 4.0",
+    }
+    stuffing_issues: list[str] = []
+    media_selector.audit_manifest_query_stuffing([stuffed_entry], stuffing_issues)
+    assert any("filename" in msg.lower() for msg in stuffing_issues), stuffing_issues
+
+
+def test_scan_ocr_foreign_text_rejects_forbidden_persian_letters_and_signage():
+    """scan_ocr_foreign_text must reject forbidden Persian/non-standard letters (پ چ گ ژ ڤ) and foreign signage."""
+    for ch in ("پ", "چ", "گ", "ژ", "ڤ"):
+        flags = media_selector.scan_ocr_foreign_text(f"نیروگاه {ch}ائم منتظر")
+        assert any(f.startswith("ocr_forbidden_arabic_letter:") for f in flags), (ch, flags)
+        assert any(f.startswith("ocr_foreign_persian:") for f in flags), (ch, flags)
+
+    # Foreign Cyrillic and Latin institutional signage
+    cyr_flags = media_selector.scan_ocr_foreign_text("Управление Свердловской железной дороги")
+    assert any(f.startswith("ocr_foreign_cyrillic:") for f in cyr_flags), cyr_flags
+    lat_flags = media_selector.scan_ocr_foreign_text("GATEWAY TO THE FUTURE PURDUE UNIVERSITY")
+    assert any(f.startswith("ocr_foreign_latin:") for f in lat_flags), lat_flags
+
+
+def test_resolve_cached_asset_discards_stale_sha256_file(tmp_path):
+    """_resolve_cached_asset must discard stale on-disk files on content_sha256 mismatch and return None."""
+    import hashlib
+    dest = tmp_path / "oilfield.jpg"
+    dest.write_bytes(b"stale-male-model-bytes")
+    expected_sha = hashlib.sha256(b"authentic-oilfield-bytes").hexdigest()
+    manifest_map = {
+        "ch05_07/oilfield.jpg": {
+            "path": "ch05_07/oilfield.jpg",
+            "source_url": "https://tile.loc.gov/image-services/iiif/service:pnp:highsm:34100:34100/full/pct:100/0/default.jpg",
+            "source_domain": "tile.loc.gov",
+            "source_type": "real_photo",
+            "source_category": "loc",
+            "license": "Public Domain",
+            "content_sha256": expected_sha,
+            "source_width": 8688,
+            "source_height": 5792,
+            "screening_passed": True,
+        }
+    }
+    fallback_errors: list[dict[str, str]] = []
+    res = media_selector._resolve_cached_asset(
+        "ch05_07/oilfield.jpg",
+        dest,
+        query="oil pumpjack field industrial sunset",
+        ar_desc="حقل نفط عراقي",
+        is_transparent=False,
+        manifest_index=manifest_map,
+        fallback_errors=fallback_errors,
+    )
+    assert res is None
+    assert not dest.exists(), "Stale mismatched cached file must be deleted from disk"
+    assert any(e.get("stage") == "cached_sha256_mismatch" for e in fallback_errors), fallback_errors
+
+
+def test_provider_health_report_and_unified_real_photo_metadata(monkeypatch):
+    """Provider health must list all 10 families with skipped_missing_credentials; metadata must unify real_photo."""
+    for env_k in ("PIXABAY_API_KEY", "PEXELS_API_KEY", "UNSPLASH_ACCESS_KEY", "SMITHSONIAN_API_KEY"):
+        monkeypatch.delenv(env_k, raising=False)
+    report = media_selector.get_provider_health_report()
+    providers = report["providers"]
+    assert len(providers) >= 10
+    for cred_prov in ("pixabay", "pexels", "unsplash", "smithsonian"):
+        assert cred_prov in providers
+        assert providers[cred_prov]["status"] == "skipped_missing_credentials"
+        assert providers[cred_prov]["missing_env_vars"]
+    for keyless in ("wikimedia", "loc", "nasa", "openverse", "wellcome", "archive_org"):
+        assert keyless in providers
+        assert providers[keyless]["status"] == "active"
+
+    # normalize_manifest_entry must unify source_type="remote" -> "real_photo" and canonical source_category
+    drifted = {
+        "path": "ch02_04/sample.jpg",
+        "source_type": "remote",
+        "source_category": "remote",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Sample.jpg",
+        "source_domain": "upload.wikimedia.org",
+    }
+    norm = media_selector.normalize_manifest_entry(drifted)
+    assert norm["source_type"] == "real_photo"
+    assert norm["source_category"] == "wikimedia"
+
+
+def test_series_stem_normalization_and_photographer_cluster_cap():
+    """normalize_wikimedia_series_stem handles Roman numerals/directions/short stems; photographer cap enforces <=2."""
+    s1 = media_selector.normalize_wikimedia_series_stem(
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Atrium_I.jpg"
+    )
+    s2 = media_selector.normalize_wikimedia_series_stem(
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Atrium_II.jpg"
+    )
+    s3 = media_selector.normalize_wikimedia_series_stem(
+        "https://upload.wikimedia.org/wikipedia/commons/a/a3/Facade%2C_%28N%29_Xiangyangdong_Railway_Station.jpg"
+    )
+    s4 = media_selector.normalize_wikimedia_series_stem(
+        "https://upload.wikimedia.org/wikipedia/commons/a/a4/Facade%2C_%28S%29_Xiangyangdong_Railway_Station.jpg"
+    )
+    assert s1 == s2 == "atrium"
+    assert s3 == s4 and "xiangyangdong" in s3
+
+    # Photographer cluster cap (max_series_reuse=2) must flag 3 distinct-stem entries from the same photographer
+    names = ("Alpha_Courtyard", "Beta_Archive", "Gamma_Colonnade")
+    entries = [
+        {
+            "path": f"ch02_04/p{i}.jpg",
+            "source_url": f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/{nm}.jpg",
+            "attribution": "Jane Photographer / Wikimedia Commons",
+            "context_ar": "بغداد",
+        }
+        for i, nm in enumerate(names, start=1)
+    ]
+    violations = media_selector._audit_manifest_series_reuse_entries(entries, max_series_reuse=2)
+    assert any("photographer" in v.lower() for v in violations), violations
+
+
+def test_screen_image_for_watermarks_and_logos_fails_closed_without_numpy(monkeypatch):
+    """screen_image_for_watermarks_and_logos must fail closed (passed=False, score=0.0, numpy_unavailable) when np is None."""
+    monkeypatch.setattr(media_selector, "np", None)
+    stub = object()
+    monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 64, 36))
+    res = media_selector.screen_image_for_watermarks_and_logos(stub)
+    assert res["passed"] is False
+    assert res["score"] == 0.0
+    assert "numpy_unavailable" in res["flags"]
+
+
+def test_package_delivery_clip_ocr_fails_closed_by_default_on_ocr_unavailable(monkeypatch, tmp_path):
+    """package_delivery.main must exit non-zero on OCR_UNAVAILABLE by default unless --no-check-clip-ocr is passed."""
+    from pipeline import package_delivery
+
+    clips_dir = tmp_path / "clips"
+    clips_dir.mkdir()
+    (clips_dir / "ch01_S01.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    sample_file = tmp_path / "notes.txt"
+    sample_file.write_text("deliverable notes", encoding="utf-8")
+    out_dir = tmp_path / "dist"
+    # Default invocation (no --strict-clip-ocr, no --no-check-clip-ocr) MUST fail closed when OCR is unavailable!
+    monkeypatch.setattr(
+        media_selector,
+        "screen_image_for_watermarks_and_logos",
+        lambda *_a, **_kw: {"passed": False, "score": 0.0, "flags": ["ocr_unavailable"], "ocr_used": False},
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        package_delivery.main(["--files", str(sample_file), "--allow-missing-masters", "--clips-dir", str(clips_dir), "--out", str(out_dir)])
+    assert exc_info.value.code != 0
+
+    # Explicit opt-out (--no-check-clip-ocr) must NOT fail on OCR_UNAVAILABLE
+    assert package_delivery.main(["--files", str(sample_file), "--allow-missing-masters", "--clips-dir", str(clips_dir), "--out", str(out_dir), "--no-check-clip-ocr"]) is None
+
 
 
 
