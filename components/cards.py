@@ -666,7 +666,8 @@ class RTLGrid:
                 size=sub_pt,
                 color=_text_color(C.TEXT_SOFT, bg),
                 alignment="RIGHT",
-                max_lines=2,
+                max_lines=1,
+                strict_single_line=True,
             )
             sub_mob._is_header_text = True
             if not getattr(sub_mob, "source_text", None):

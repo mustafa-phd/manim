@@ -244,6 +244,7 @@ def load_kufi_pil_font(size: int, weight: str = "Bold"):
 
 
 _LATIN = re.compile(r"[A-Za-z]")
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
 _MIDDOT_SPLIT_RE = re.compile(r"[\s\u00a0]*[•·][\s\u00a0]*")
 _EDGE_MIDDOT_RE = re.compile(r"^(?:[\s\u00a0]*[•·])+[\s\u00a0]*|[\s\u00a0]*(?:[•·][\s\u00a0]*)+$")
 _INLINE_MIDDOT_RE = re.compile(r"[\s\u00a0]*([•·])[\s\u00a0]*")
@@ -265,7 +266,7 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_LEADING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)%\s*(\d+(?:[.,]\d+)*)(\+?)")
+_LEADING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)%\s*([+-]?)(\d+(?:[.,]\d+)*)(\+?)")
 _TRAILING_PERCENT_SPACE_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s+%(\+?)")
 _TRAILING_PERCENT_PLUS_RE = re.compile(r"(?<![\w.%])(\d+(?:[.,]\d+)*)%\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
 _TRAILING_PLUS_NUM_RE = re.compile(r"(?<![\w.%+-])(\d+(?:[.,]\d+)*)(%?)\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
@@ -297,7 +298,7 @@ def _normalize_percent_tokens(text: str) -> str:
     """
     out = str(text).replace("٪", "%")
     out = _MULTI_PERCENT_RE.sub("%", out)
-    out = _LEADING_PERCENT_NUM_RE.sub(lambda m: f"{m.group(1) or m.group(3)}{m.group(2)}%", out)
+    out = _LEADING_PERCENT_NUM_RE.sub(lambda m: f"{m.group(1) or m.group(2) or m.group(4)}{m.group(3)}%", out)
     out = _TRAILING_PERCENT_SPACE_RE.sub(lambda m: f"{m.group(1) or m.group(3)}{m.group(2)}%", out)
     out = _TRAILING_PERCENT_PLUS_RE.sub(r"+\1%", out)
     return out
@@ -817,6 +818,20 @@ _BODY_ACCENT_APCA_LIFT = {
 _NUMERIC_TITLE_ACCENT_LIFT = {**_BODY_ACCENT_APCA_LIFT, "#80C7EE": "#B8E6FE"}
 
 
+def _prepare_numeric_markup_text(text, *, normalize_digits: bool = True) -> str:
+    """Normalize numerals, percent tokens, unary plus, and UAX #9 BiDi isolates for numeric markup."""
+    raw = unicodedata.normalize("NFC", str(text))
+    shown = normalize_numerals(raw) if normalize_digits else raw
+    shown = _normalize_percent_tokens(shown)
+    shown = _canonicalize_unary_plus(shown)
+    return auto_isolate_bidi(
+        shown,
+        allow_latin=True,
+        normalize_digits=normalize_digits,
+        normalize_percent=True,
+    )
+
+
 def ar_numeric_markup(
     text,
     size=MIN_FONT_SIZE,
@@ -832,8 +847,7 @@ def ar_numeric_markup(
     if color is not None:
         color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
     effective_size = max(float(size), float(MIN_FONT_SIZE)) if enforce_min_size else float(size)
-    raw = unicodedata.normalize("NFC", str(text))
-    shown = normalize_numerals(raw) if normalize_digits else raw
+    shown = _prepare_numeric_markup_text(text, normalize_digits=normalize_digits)
     kw_copy = dict(kw)
     raw_weight = kw_copy.pop("weight", None)
     if raw_weight is None or not str(raw_weight).strip():
@@ -974,11 +988,13 @@ def _kufi_decimal_number_cls():
             )
 
             if self.unit is not None:
-                self.unit_sign = self._build_glyph(self.unit, color=self.color)
+                unit_str = str(self.unit)
+                unit_dir = LEFT if _ARABIC_CHAR_RE.search(unit_str) else RIGHT
+                self.unit_sign = self._build_glyph(unit_str, color=self.color)
                 self.add(
                     self.unit_sign.next_to(
                         self,
-                        direction=RIGHT,
+                        direction=unit_dir,
                         buff=(self.unit_buff_per_font_unit + self.digit_buff_per_font_unit)
                         * self.font_size,
                         aligned_edge=DOWN,
@@ -2006,9 +2022,9 @@ def _partition_glyphs_into_words(ordered, num_words, source_text=None):
     num_words = min(num_words, n)
 
     if source_text:
-        words = [w for w in str(source_text).split() if w]
+        words = [w for w in re.split(r"[ \t\r\n]+", str(source_text)) if w]
         if len(words) == num_words:
-            weights = [max(1, len(w)) for w in words]
+            weights = [max(1, len(_AR_NORM_BIDI_RE.sub("", w).replace("\u00a0", ""))) for w in words]
             total_w = float(sum(weights))
             groups = []
             start = 0
@@ -2044,6 +2060,123 @@ def _partition_glyphs_into_words(ordered, num_words, source_text=None):
 _ANIMATION_CLASSES_CACHE: dict[str, type] = {}
 
 
+_BIDI_VISIBLE_STRIP_RE = re.compile(r"[\s\u00a0\u200E\u200F\u202A-\u202E\u2066-\u2069]+")
+_AR_LAM_ALEF_RE = re.compile(r"ل[اأإآ]")
+
+
+def _extract_bidi_runs(text: str) -> list[tuple[bool, int]]:
+    """Return logical-order ``(is_ltr, visible_glyph_weight)`` runs for a line of mixed Arabic/LTR text."""
+    cleaned = _DIACRITICS.sub("", str(text or ""))
+    if not cleaned:
+        return []
+    raw_runs: list[tuple[bool, int]] = []
+
+    def _walk(segment: str) -> None:
+        for is_isolated, chunk in _split_isolate_spans(segment):
+            if is_isolated:
+                if chunk.startswith(LRI) and chunk.endswith(PDI):
+                    visible = _BIDI_VISIBLE_STRIP_RE.sub("", chunk[1:-1])
+                    if visible:
+                        raw_runs.append((True, len(visible)))
+                    continue
+                if chunk.startswith((RLI, FSI)) and chunk.endswith(PDI):
+                    _walk(chunk[1:-1])
+                    continue
+            isolated = auto_isolate_bidi(
+                chunk,
+                allow_latin=True,
+                normalize_digits=False,
+                normalize_percent=False,
+            )
+            if isolated != chunk:
+                _walk(isolated)
+                continue
+            visible = _BIDI_VISIBLE_STRIP_RE.sub("", chunk)
+            if visible:
+                visible_lig = _AR_LAM_ALEF_RE.sub("X", visible)
+                raw_runs.append((False, max(1, len(visible_lig))))
+
+    _walk(cleaned)
+    merged: list[tuple[bool, int]] = []
+    for is_ltr, wt in raw_runs:
+        if merged and merged[-1][0] == is_ltr:
+            merged[-1] = (is_ltr, merged[-1][1] + wt)
+        else:
+            merged.append((is_ltr, wt))
+    return merged
+
+
+def _order_line_glyphs_bidi(line: list, line_text: str | None) -> list:
+    """Order a single visual left-to-right glyph line into RTL reading order with LTR runs left-to-right."""
+    n = len(line)
+    if n <= 1:
+        return list(line)
+    if not line_text:
+        return list(reversed(line))
+    runs = _extract_bidi_runs(line_text)
+    if not runs or not any(is_ltr for is_ltr, _ in runs):
+        return list(reversed(line))
+    if all(is_ltr for is_ltr, _ in runs):
+        return list(line)
+
+    rtl_glyphs = list(reversed(line))
+    total_w = sum(wt for _, wt in runs)
+    ordered: list = []
+    start = 0
+    if total_w == n:
+        for is_ltr, wt in runs:
+            seg = rtl_glyphs[start : start + wt]
+            ordered.extend(reversed(seg) if is_ltr else seg)
+            start += wt
+        return ordered
+
+    acc = 0.0
+    total_f = float(total_w)
+    num_runs = len(runs)
+    for idx, (is_ltr, wt) in enumerate(runs):
+        acc += wt
+        if idx == num_runs - 1:
+            end = n
+        else:
+            remaining = num_runs - 1 - idx
+            end = max(start, min(n - remaining if n - start > remaining else n, round(n * acc / total_f)))
+        seg = rtl_glyphs[start:end]
+        ordered.extend(reversed(seg) if is_ltr else seg)
+        start = end
+    return ordered
+
+
+def _order_mob_glyphs_bidi(mob) -> list:
+    """Order all glyphs of ``mob`` top-to-bottom, RTL across Arabic runs, LTR within embedded LTR runs."""
+    if getattr(mob, "_is_ar_multiline", False) and getattr(mob, "submobjects", None):
+        ordered: list = []
+        for line_mob in mob.submobjects:
+            subs = list(getattr(line_mob, "submobjects", []) or [])
+            if not subs:
+                continue
+            line_text = getattr(line_mob, "source_text", None) or getattr(line_mob, "text", None)
+            ordered.extend(_order_line_glyphs_bidi(subs, line_text))
+        return ordered
+
+    lines = _lines(mob)
+    src = getattr(mob, "source_text", None) or getattr(mob, "text", None)
+    if not lines:
+        subs = list(getattr(mob, "submobjects", []) or [])
+        return _order_line_glyphs_bidi(subs, src) if subs else []
+
+    text_lines = str(src).splitlines() if src else []
+    ordered = []
+    for idx, line in enumerate(lines):
+        if len(text_lines) == len(lines):
+            line_text = text_lines[idx]
+        elif len(lines) == 1:
+            line_text = src
+        else:
+            line_text = None
+        ordered.extend(_order_line_glyphs_bidi(line, line_text))
+    return ordered
+
+
 def _build_write_rtl_class(Animation):
     """Construct the `WriteRTL` Manim Animation subclass."""
 
@@ -2051,9 +2184,7 @@ def _build_write_rtl_class(Animation):
         """Gradual RTL reveal at configured brightness (no black/dim flash)."""
 
         def __init__(self, mob, word_timestamps=None, total_duration=None, **kw):
-            lines = _lines(mob)
-            self._ordered = ([g for line in lines for g in reversed(line)]
-                             if lines else list(reversed(mob.submobjects)))
+            self._ordered = _order_mob_glyphs_bidi(mob)
             self._orig = [(g.get_fill_opacity(), g.get_stroke_opacity()) for g in self._ordered]
             dur = total_duration if total_duration is not None else kw.get("run_time")
             effective_ts = word_timestamps
