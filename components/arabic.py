@@ -15,7 +15,7 @@ import os
 import re
 import shutil
 import struct
-import subprocess
+import subprocess as subprocess
 import sys
 import unicodedata
 from contextlib import contextmanager
@@ -35,6 +35,7 @@ from components.tokens import (
     fit as _fit_mob,
     set_effective_font_size,
 )
+from pipeline.common import run_subprocess
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -219,10 +220,8 @@ def resolve_kufi_font_path(weight: str = "Bold") -> str:
     if shutil.which("fc-match"):
         for cand_weight in weight_chain:
             query = f"{AR_FONT}:style={cand_weight}"
-            res = subprocess.run(
+            res = run_subprocess(
                 ["fc-match", "-f", "%{file}\n%{family}", "--", query],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=DEFAULT_FONT_MATCH_TIMEOUT,
             )

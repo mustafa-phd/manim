@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-import json
 import math
 import re
 import site
@@ -43,6 +42,7 @@ from pipeline.common import (
     TTML_RTL_LANGUAGES,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
+    read_json_file,
 )
 
 _bootstrap_cli_package(__package__, __file__)
@@ -503,7 +503,7 @@ def parse_shot_cuts_arg(raw: str | Path | Sequence[float] | None) -> list[float]
             return []
         cand_path = Path(text)
         if cand_path.is_file():
-            payload = json.loads(cand_path.read_text(encoding="utf-8"))
+            payload = read_json_file(cand_path)
             if isinstance(payload, dict):
                 raw_list = payload.get("shot_cuts") or payload.get("cuts") or []
             elif isinstance(payload, list):
@@ -1407,6 +1407,14 @@ def _cap_validate_ttml_cues(root, *, parse_cues: bool, require_rtl_marks: bool, 
     return p_elements, parsed_cues
 
 
+def parse_ttml_root_safe(xml_input: str | bytes | bytearray | Path) -> ET.Element:
+    """Safely decode, reject XML DOCTYPE/ENTITY declarations, and parse a TTML XML root element."""
+    xml_str = _decode_ttml_input_safe(xml_input)
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
+        raise ValueError("security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
+    return ET.fromstring(xml_str)
+
+
 def validate_ttml_xml(
     xml_input: str | bytes | bytearray | Path, *, require_rtl_marks: bool = True, require_time_base: bool = False,
     expected_language: str | None = None, expected_direction: str | None = None, check_regions: bool = True, parse_cues: bool = False,
@@ -1416,15 +1424,12 @@ def validate_ttml_xml(
         return {"ok": False, "ttml_version": None, "namespace": None, "language": "", "cue_count": 0, "cues": [], "p_elements": [], "violations": [msg]}
 
     try:
-        xml_str = _decode_ttml_input_safe(xml_input)
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        return _fail(f"invalid XML encoding: {exc}")
-    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
-        return _fail("security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
-    try:
-        root = ET.fromstring(xml_str)
+        root = parse_ttml_root_safe(xml_input)
     except ET.ParseError as exc:
         return _fail(f"invalid XML: {exc}")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        msg = str(exc)
+        return _fail(msg if msg.startswith("security violation:") else f"invalid XML encoding: {exc}")
 
     violations: list[str] = []
     expected_root = f"{{{_TTML_1_0_NS}}}tt"

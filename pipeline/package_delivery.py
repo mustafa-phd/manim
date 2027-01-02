@@ -29,10 +29,12 @@ from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_s
 from pipeline.common import (
     FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     atomic_write_bytes,
+    atomic_write_json,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffprobe_json,
     format_chapters_txt as format_chapters_txt,
+    read_json_file,
     run_subprocess,
     safe_ffmpeg_io_path,
     sha256_file,
@@ -290,7 +292,7 @@ def _summarize_sources_file(src_path: Path, digest: str, size_bytes: int) -> dic
     summary: dict[str, object] = {"name": src_path.name, "bytes": size_bytes, "sha256": digest}
     if src_path.suffix.lower() == ".json":
         try:
-            data = json.loads(src_path.read_text(encoding="utf-8"))
+            data = read_json_file(src_path)
         except json.JSONDecodeError:
             return summary
         if isinstance(data, dict):
@@ -471,7 +473,7 @@ def _pkg_validate_inputs_and_chapters(a) -> tuple[list[Path], list[Path], list[d
 
 def _pkg_parse_qc_summary(qc_arg: str | None) -> tuple[object, object, dict | None]:
     """Load optional QC JSON report and normalize its status, findings, and raw dict."""
-    qc = json.loads(Path(qc_arg).read_text(encoding="utf-8")) if qc_arg and Path(qc_arg).exists() else None
+    qc = read_json_file(qc_arg) if qc_arg and Path(qc_arg).exists() else None
     if not isinstance(qc, dict):
         return None, None, None
     if qc.get("status") is not None:
@@ -635,7 +637,7 @@ def main(argv=None):
         },
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
-    atomic_write_text(out / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(out / "manifest.json", manifest)
     print(
         f"packaged {len(entries)} files -> {out} "
         f"(chapters: {len(chapters)}, qc: {manifest['qc_status']}, clip_ocr: {clip_ocr_status})"

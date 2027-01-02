@@ -23,7 +23,6 @@ for the 14-chapter institutional Arabic Manim pipeline.
 from __future__ import annotations
 
 from contextlib import nullcontext
-import json
 import logging
 import math
 import os
@@ -66,7 +65,6 @@ from components.tokens import (
     WCAG_AA_NORMAL,
     WCAG_AAA_LARGE,
     WCAG_AAA_NORMAL,
-    _atomic_write_text,
     MIN_FONT_SIZE,
     alpha_composite_hex,
     apca_contrast,
@@ -79,6 +77,7 @@ from components.tokens import (
     rgb_to_hex,
     wcag_ok,
 )
+from pipeline.common import atomic_write_json, read_json_file
 
 # Canonical SFX directory (SFX_PRESETS imported & re-exported from components.tokens)
 BUILD_DIR = REPO_ROOT / "build"
@@ -1938,7 +1937,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 continue
             seen.add(key)
             try:
-                raw = json.loads(cand.read_text(encoding="utf-8"))
+                raw = read_json_file(cand)
             except Exception:
                 continue
             if isinstance(raw, list):
@@ -1965,7 +1964,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                     src_path = cand.parent / src_path
                 if src_path.is_file():
                     try:
-                        src_payload = json.loads(src_path.read_text(encoding="utf-8"))
+                        src_payload = read_json_file(src_path)
                     except Exception:
                         src_payload = None
                     if isinstance(src_payload, dict) and isinstance(src_payload.get("words"), list):
@@ -2322,7 +2321,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "layout_issues": list(self._layout_violations),
             "late_cues": list(self._late_cues),
         }
-        _atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(out_path, payload)
         return payload, out_path
 
     # ------------------------------------------------------------------

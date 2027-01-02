@@ -16,7 +16,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.common import bootstrap_cli_package as _bootstrap_cli_package, parse_ast_cached
+from pipeline.common import bootstrap_cli_package as _bootstrap_cli_package, parse_ast_cached, read_json_file
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     REPO_ROOT,
@@ -269,7 +269,7 @@ def _resolve_chapter_timeline_offsets(
     align_path = bdir / "chapter_alignment.json"
     if align_path.is_file():
         try:
-            align_data = json.loads(align_path.read_text(encoding="utf-8"))
+            align_data = read_json_file(align_path)
             for ch_entry in (align_data.get("chapters") or ()):
                 if isinstance(ch_entry, dict) and ch_entry.get("chapter") is not None:
                     c_num = int(ch_entry["chapter"])
@@ -281,7 +281,7 @@ def _resolve_chapter_timeline_offsets(
             offsets = {}
     if not offsets and (ep_dir / "script_segments.json").is_file():
         try:
-            seg_data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))
+            seg_data = read_json_file(ep_dir / "script_segments.json")
             eff_total = float(total_duration_s if total_duration_s is not None else seg_data.get("timeline_duration_s", 0.0))
             ch_chars: dict[int, int] = {}
             for seg in (seg_data.get("segments") or ()):
