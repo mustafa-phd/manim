@@ -278,8 +278,8 @@ class S93bAhmedKazem(ShotScene):
         t_a = tower_3d(width=0.58, height=0.68, depth=0.36, color=C.SURFACE_ELEVATED, accent=TEAL, floors=2, tilt_deg=(14, -18))
         t_b = tower_3d(width=0.58, height=0.86, depth=0.36, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(14, -18))
         t_c = tower_3d(width=0.68, height=1.08, depth=0.42, color=C.SURFACE_ELEVATED, accent=GOLD, floors=3, tilt_deg=(14, -18))
-        towers_row = rtl_row(t_a, t_b, t_c, buff=0.85, aligned_edge=DOWN)
-        mandate_plinth = plinth_3d(5.60, TEAL, height=0.10, depth=0.32, fill_opacity=0.82, tilt_deg=(14, -18)).next_to(towers_row, DOWN, buff=0.04)
+        towers_row = rtl_row(t_a, t_b, t_c, buff=1.18, aligned_edge=DOWN)
+        mandate_plinth = plinth_3d(7.10, TEAL, height=0.10, depth=0.32, fill_opacity=0.82, tilt_deg=(14, -18)).next_to(towers_row, DOWN, buff=0.04)
         mandate_link = Line(
             [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
             [float(t_c.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
@@ -294,25 +294,25 @@ class S93bAhmedKazem(ShotScene):
         )
         g = rtl_grid()
         title_mob = ar_line("صوت المؤيدين", 9.20, size=SIZE.main_title, weight="Bold")
-        portrait = framed_portrait_clean("أحمد كاظم.png", width=3.36, height=5.04, border=TEAL, border_width=10, focus=(0.5, 0.22))
+        portrait = framed_portrait_clean("أحمد كاظم.png", width=3.40, height=5.10, border=TEAL, border_width=10, focus=(0.5, 0.22))
         caption = ar("أحمد كاظم", size=30, color=C.TEAL_LIGHT, weight="NORMAL")
         speaker = centered_stack(portrait, caption, buff=0.10)
 
         role_sub = ar_body_line(
             "خبير تحول رقمي", size=28, weight="NORMAL", color=C.TEAL_LIGHT,
-            max_width=6.20, alignment="RIGHT", max_lines=1, strict_single_line=True,
+            max_width=7.10, alignment="RIGHT", max_lines=1, strict_single_line=True,
         )
-        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=34, color=C.CREAM, role="heading")
-        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=7.10, size=34, color=C.CREAM, role="heading")
+        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT", strict_single_line=True)
         blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
-        sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.85)
-        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=34, color=C.GOLD_LIGHT, role="heading")
-        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        sep_mid = _divider(color=C.BORDER, width=7.10, orientation="h", stroke_width=1.4, opacity=0.85)
+        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=7.10, size=34, color=C.GOLD_LIGHT, role="heading")
+        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT", strict_single_line=True)
         blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
 
         mandate_rig, towers_row, mandate_plinth, mandate_link, t_a, t_c = self._build_mandate_rig()
         left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24, aligned_edge=RIGHT)
-        hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.48, full_width_header=True)
+        hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.44, title_gap=0.44, full_width_header=True)
         mandate_link.put_start_and_end_on(
             [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
             [float(t_c.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],

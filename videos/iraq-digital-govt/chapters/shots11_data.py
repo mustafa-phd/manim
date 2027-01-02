@@ -459,25 +459,25 @@ class S92NoDate(ShotScene):
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=SIZE.main_title)
         right_rig, law_doc, cal_ic = self._build_missing_date_dossier()
 
-        zero_num = bignum("0", size=84, color=C.CORAL_TINT, bg=C.BG)
-        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-        readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        zero_num = bignum("0", size=92, color=C.CORAL_TINT, bg=C.BG)
+        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        readout_top = rtl_row(zero_num, zero_unit, buff=0.24, aligned_edge=DOWN)
+        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
             "تقدم التشريع", 0.0, value_text=EPISODE_FACTS.data_center_outage_target_pct, is_percent=True, color=CORAL,
-            width=5.80, height=0.10, depth=0.08, label_size=SIZE.body, label_weight="Regular",
+            width=6.35, height=0.12, depth=0.08, label_size=SIZE.body, label_weight="Regular",
         )
         if getattr(law_bar, "value_mob", None) is not None:
             law_bar.value_mob.set_color(C.CORAL_TINT)
         stall_dot = Dot(law_bar.track.get_right(), radius=0.11, color=CORAL)
         stall_dot.set_stroke(C.CREAM, width=2.4)
-        stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
+        stall_rail = _divider(color=CORAL, width=5.95, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
         law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
-        left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
+        left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.32, aligned_edge=RIGHT)
         divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
-        body = split_columns(right_rig, left_col, buff=0.48, aligned_edge=ORIGIN, divider=divider)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = split_columns(right_rig, left_col, buff=0.42, aligned_edge=ORIGIN, divider=divider)
+        g.place_in_body(body, header_mob=hdr, gap=0.28, fill_safe_width=True)
         _fg = [*fg_float(law_doc, amp=0.035), *fg_float_pulse(cal_ic, stall_dot, amp=0.035, freq=1.6, phase=1.1, base_opacity=0.88, pulse_freq=2.2)]
         cine(
             self,

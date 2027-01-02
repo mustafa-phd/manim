@@ -293,8 +293,8 @@ class S47Attendance261(ShotScene):
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s47.seats"), (VGroup(hemi, vsep), "grow", "s47.seats"), (k_pres, "zoom", "s47.present"),
-                (k_tot, "up", "s47.total"), (k_abs, "grow", "s47.absent"), (bars, "right", "s47.seats"),
+                (hdr, "right", "s47.seats"), (VGroup(hemi, vsep), "grow", "s47.seats"), (bars, "right", "s47.seats"),
+                (k_pres, "zoom", "s47.present"), (k_tot, "up", "s47.total"), (k_abs, "grow", "s47.absent"),
             ],
             motion=lambda scene: scene.play(
                 Flash(hemi.get_center(), color=TEAL, line_length=0.20, flash_radius=0.95, run_time=0.60),
@@ -346,8 +346,8 @@ class S48BoycottersVsAbsent(ShotScene):
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s48.q"), (bars.rows[1], "right", "s48.declared"),
-                (bars.rows[0], "right", "s48.absent"), (strip_grp, "grow", "s48.q"), (gap_row, "zoom", "s48.q"),
+                (hdr, "right", "s48.declared"), (bars.rows[1], "right", "s48.declared"),
+                (strip_grp, "grow", "s48.q"), (gap_row, "zoom", "s48.q"), (bars.rows[0], "right", "s48.absent"),
             ],
             motion=lambda scene: scene.play(
                 Indicate(gold_bracket, color=GOLD, scale_factor=1.06, run_time=0.85),
@@ -551,7 +551,10 @@ class S51CountingUnits(ShotScene):
 
         cine(
             self, plate_mob,
-            [(hdr, "right", "s51.unit"), (right_col, "grow", "s51.departments"), (sep, "create", "s51.departments"), (VGroup(left_col, caveat_note), "grow", "s51.over75")],
+            [
+                (hdr, "right", "s51.departments"), (right_col, "grow", "s51.departments"), (sep, "create", "s51.departments"),
+                (left_col, "grow", "s51.over75"), (caveat_note, "up", "s51.unit"),
+            ],
             motion=lambda scene: scene.play(LaggedStart(Indicate(grid25, color=TEAL, scale_factor=1.06), Indicate(grid75, color=CORAL, scale_factor=1.06), lag_ratio=0.25, run_time=0.95)),
             fg_motion=[*fg_float(grid25, amp=0.028, phase=0.0), *fg_float_pulse(grid75, r_rule, amp=0.028, phase=1.4, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(l_rule, base_opacity=0.88, amp=0.10, freq=2.2, phase=1.2)],
         )
@@ -594,7 +597,7 @@ class S52Number950vs590(ShotScene):
 
         cine(
             self, plate_mob,
-            [(hdr, "right", "s52.question"), (doc_950, "right", "s52.cited"), (swap_txt, "pop", "s52.clash"), (doc_590, "right", "s52.circulated"), (clash, "up", "s52.clash")],
+            [(hdr, "right", "s52.question"), (doc_950, "right", "s52.cited"), (doc_590, "right", "s52.circulated"), (swap_txt, "pop", "s52.clash"), (clash, "up", "s52.clash")],
             motion=lambda scene: scene.play(
                 Wiggle(swap_txt, scale_value=1.14, rotation_angle=0.06, n_wiggles=2, run_time=0.85),
                 LaggedStart(Indicate(doc_950, color=CORAL, scale_factor=1.04), Indicate(doc_590, color=TEAL, scale_factor=1.04), lag_ratio=0.22, run_time=0.90),
@@ -643,8 +646,8 @@ class S52bStaff300to600(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s52b.start300"), (bars.rows[0], "right", "s52b.start300"),
-                (bars.rows[1], "right", "s52b.to600"), (bars.rows[2], "right", "s52b.staff4000"),
-                (staff_caveat, "right", "s52b.staff4000"), (blocks, "grow", "s52b.staff4000"), (q_note, "up", "s52b.question"),
+                (bars.rows[1], "right", "s52b.to600"), (q_note, "up", "s52b.question"),
+                (bars.rows[2], "right", "s52b.staff4000"), (staff_caveat, "right", "s52b.staff4000"), (blocks, "grow", "s52b.staff4000"),
             ],
             motion=lambda scene: scene.play(
                 LaggedStart(*[Indicate(blk, color=GOLD, scale_factor=1.22) for blk in blocks[:6]], lag_ratio=0.10, run_time=0.90),
@@ -691,7 +694,7 @@ class S53PostsBeforeBudget(ShotScene):
 
         cine(
             self, plate_mob,
-            [(hdr, "right", "s53.building"), (ledger_prop, "zoom", "s53.late"), (secondary, "up", "s53.crane")],
+            [(hdr, "right", "s53.building"), (secondary, "up", "s53.crane"), (ledger_prop, "zoom", "s53.late")],
             motion=lambda scene: scene.play(
                 Indicate(redact_grp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(ledger_doc.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.65),
@@ -789,7 +792,7 @@ class S53EBudgetSessionDates(ShotScene):
             [
                 (hdr, "right", "s53e.discussed"), (VGroup(tl.rail, tl_line, tl_pkts), "create", "s53e.discussed"),
                 (tl.rows[0], "right", "s53e.discussed"), (tl.rows[1], "right", "s53e.statement"),
-                (tl.rows[2], "right", "s53e.update"), (summary, "grow", "s53e.two"),
+                (summary, "grow", "s53e.two"), (tl.rows[2], "right", "s53e.update"),
             ],
             motion=lambda scene: scene.play(
                 ShowPassingFlash(tl_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),
@@ -840,7 +843,7 @@ class S53FCelebrityAdFees(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s53f.fees"), (portrait, "right", "s53f.fees"), (VGroup(speaker_name, hl_s53f), "right", "s53f.fees"),
-                (hero_row, "zoom", "s53f.norate"), (VGroup(l_b1, l_b2), "up", "s53f.norate"), (phone, "grow", "s53f.creators"),
+                (phone, "grow", "s53f.creators"), (hero_row, "zoom", "s53f.norate"), (VGroup(l_b1, l_b2), "up", "s53f.norate"),
             ],
             motion=lambda scene: scene.play(
                 Indicate(hero_row, color=GOLD, scale_factor=1.06, run_time=0.85),
@@ -890,7 +893,10 @@ class S53CArticle19Retain80(ShotScene):
 
         cine(
             self, plate_mob,
-            [(hdr, "right", "s53c.article"), (gauge_unit, "grow", "s53c.eighty"), (VGroup(detail_rail, art_title, detail_hl), "right", "s53c.who"), (VGroup(p1, p2, split_bar), "up", "s53c.who")],
+            [
+                (hdr, "right", "s53c.article"), (VGroup(detail_rail, art_title, detail_hl), "right", "s53c.who"),
+                (VGroup(p1, p2, split_bar), "up", "s53c.who"), (gauge_unit, "grow", "s53c.eighty"),
+            ],
             motion=lambda scene: scene.play(
                 Flash(gauge.get_center(), color=GOLD, line_length=0.20, flash_radius=1.05, run_time=0.60),
                 Indicate(split_bar, color=TEAL, scale_factor=1.05, run_time=0.85),

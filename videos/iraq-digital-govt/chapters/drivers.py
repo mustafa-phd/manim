@@ -104,6 +104,16 @@ class ChapterDriver(SyncedChapterScene):
                 cfg["respect_cue_budget"] = False
         return cfg
 
+    def outro_focus_budget(self) -> float:
+        """Return exact seconds required for the chapter's closing `OUTRO_FOCUS` push."""
+        if not self.OUTRO_FOCUS:
+            return 0.0
+        cfg = self.outro_focus_kwargs()
+        dt = float(getattr(self, "frame", 1.0 / 60.0))
+        rt = max(dt, float(cfg.get("run_time", 0.75)))
+        restore_rt = max(dt, rt * 0.75) if bool(cfg.get("restore", False)) else 0.0
+        return rt + restore_rt
+
     def cue_chapter_sfx(self) -> None:
         """Schedule declarative chapter SFX cues from self.SFX_CUES."""
         for spec in self.SFX_CUES:
@@ -611,8 +621,8 @@ CH06_WORD_CUES = [
     ('s37.revenue_q', 'ومنو يجمع الإيراد', 36.57),
     ('s37.oct', 'خلال ثلاثة أشهر', 41.04),
     ('s37.no_start', 'فما نحسب شكد مر', 44.54),
-    ('bridge.s37_invention', 'بداية ثابتة، الحساب اختراع', 46.65),
-    ('bridge.s37_non_binding', 'مو موعد قانوني ملزم', 50.15),
+    ('s37.invention', 'بداية ثابتة، الحساب اختراع', 46.65),
+    ('s37.non_binding', 'مو موعد قانوني ملزم', 50.15),
     ('s38.adviser', 'قصة الدراسة', 52.39),
     ('s38.beat1', 'دراسة معمقة أخذت', 57.23),
     ('s38.months', 'وحددها بسبعطعش لثمنطعش شهر', 59.99),

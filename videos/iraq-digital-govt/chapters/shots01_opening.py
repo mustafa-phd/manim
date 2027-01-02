@@ -583,7 +583,7 @@ def ch01_institutional_charter_3d():
 
 
 def _ch01_s08_visual_iraq_pass_id():
-    from manim import DOWN, LEFT, PI, RIGHT, UP, Arc, Circle, Rectangle, RoundedRectangle, VGroup
+    from manim import DOWN, LEFT, RIGHT, UP, Rectangle, RoundedRectangle, VGroup
     from components.layout import divider
     from components.tokens import ui_color as _ui_color
 
@@ -600,14 +600,13 @@ def _ch01_s08_visual_iraq_pass_id():
         width=1.84, height=0.045, corner_radius=0.02, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0,
     ).align_to(card, UP).next_to(card.get_top(), DOWN, buff=0.11).match_x(card)
 
+    from components.badges import qmark
+
     bio_box = RoundedRectangle(
         width=0.56, height=0.72, corner_radius=0.06,
         fill_color=C.NAVY_DEEP, fill_opacity=0.94, stroke_color=teal_c, stroke_width=1.4, stroke_opacity=0.78,
     )
-    bio_sil = VGroup(
-        Circle(radius=0.11, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0),
-        Arc(radius=0.20, start_angle=0.15 * PI, angle=0.70 * PI, color=teal_hi, stroke_width=2.6, stroke_opacity=0.86),
-    ).arrange(DOWN, buff=0.05).match_x(bio_box).match_y(bio_box)
+    bio_sil = qmark(size=36, color=teal_hi, bg=C.NAVY_DEEP).match_x(bio_box).match_y(bio_box)
     bio_frame = VGroup(bio_box, bio_sil)
 
     chip_body = RoundedRectangle(
@@ -1044,13 +1043,18 @@ class S02NoLaw(ShotScene):
             scene.play(pop_in(primary_metric, shift=UP * 0.16), GrowFromEdge(bar_590_fill, RIGHT), Create(legal_diagram.scale_arm), run_time=scene.dur("s02.hero", cap=0.80), rate_func=ease_out_cubic)
             scene.play(pop_in(secondary_metric, shift=UP * 0.14), GrowFromEdge(bar_76_fill, RIGHT), Rotate(legal_diagram.scale_arm, angle=-0.22, rate_func=ease_out_cubic), ShowPassingFlash(bar_590_fill.copy().set_color(C.CREAM), time_width=0.40), run_time=0.60)
 
-            kb_wait(scene, plate, "s02.out")
-            scene.play(Create(rule), Create(legal_diagram.connector), Create(legal_diagram.law_slot), Create(legal_diagram.warning_x), pop_in(gaps_row, shift=UP * 0.14), run_time=min(0.75, max(0.55, scene.dur("s02.out"))), rate_func=ease_out_cubic)
-            scene.play(Wiggle(legal_diagram.warning_x, scale_value=1.12, rotation_angle=0.08), Indicate(gaps_row, scale_factor=1.04, color=CORAL), plate.animate.scale(1.02), run_time=0.50)
+            kb_wait(scene, plate, "s02.beat1")
+            scene.play(Create(rule), Create(legal_diagram.connector), Create(legal_diagram.law_slot), Create(legal_diagram.warning_x), pop_in(gaps_row, shift=UP * 0.14), run_time=min(0.75, max(0.55, scene.dur("s02.beat1"))), rate_func=ease_out_cubic)
+
+            kb_wait(scene, plate, "s02.beat2")
+            scene.play(Indicate(primary_metric, scale_factor=1.05, color=GOLD), ShowPassingFlash(bar_76_fill.copy().set_color(C.CREAM), time_width=0.40), plate.animate.scale(1.015), run_time=min(0.70, max(0.45, scene.dur("s02.beat2"))), rate_func=ease_out_cubic)
+
+            kb_wait(scene, plate, "s02.beat3")
+            scene.play(Wiggle(legal_diagram.warning_x, scale_value=1.12, rotation_angle=0.08), Indicate(gaps_row, scale_factor=1.04, color=CORAL), plate.animate.scale(1.015), run_time=min(0.70, max(0.45, scene.dur("s02.beat3"))), rate_func=ease_out_cubic)
             lock_2d_hud(scene, plate, *chunks)
 
         cine(
-            self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate,
+            self, plate, None, chunks, mode="custom", begin_cue="s02.plate", end_cue="s02.out", animate_fn=_animate,
             fg_motion=fg_float_pulse(legal_diagram, bar_590, base_opacity=0.88, pulse_amp=0.10),
         )
 

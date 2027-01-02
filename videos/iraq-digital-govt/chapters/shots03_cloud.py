@@ -257,7 +257,7 @@ class S18CloudPromise(ShotScene):
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.85)
         b1 = ar_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
-        b2 = ar_bullet("بلا قانون حماية", CORAL, 5.15, size=26)
+        b2 = ar_bullet("سحابة وطنية للبيانات", GOLD, 5.15, size=26)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
         composition = split_columns(
@@ -286,9 +286,9 @@ class S18CloudPromise(ShotScene):
             hdr,
             [
                 ("البيانات", Group(v_div, pillars), "rise"),
-                ("داخل", map_col.iraq_group, "draw"),
-                ("البلد", Group(map_col.streams, map_col.server_nodes, map_col.inside), "pop"),
-                ("سحابة", None, "none"),
+                ("سحابة", map_col.iraq_group, "draw"),
+                ("داخل", Group(map_col.streams, map_col.server_nodes), "pop"),
+                ("البلد", map_col.inside, "pop"),
                 ("حماية", None, "none"),
             ],
             place_head=False,

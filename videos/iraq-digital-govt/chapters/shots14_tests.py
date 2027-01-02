@@ -490,18 +490,18 @@ class S114HundredDayPlan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=SIZE.main_title)
+        hdr = g.header_zone("خطة المئة يوم وحدها لا تكفي", accent=SKY, title_size=SIZE.main_title)
 
-        def _mile_lbl(t: str, s: str, col: str, mw: float = 3.10) -> Group:
-            t_mob = ar_line(t, mw, size=SIZE.card_title, color=col)
+        def _mile_lbl(t: str, s: str, col: str, title_size: int = 30, mw: float = 3.10) -> Group:
+            t_mob = ar_line(t, mw, size=title_size, color=col)
             s_mob = ar_line(s, mw, weight="Regular", color=C.TEXT_SOFT)
             blk = centered_stack(t_mob, s_mob, buff=0.16)
             blk.title_mob = t_mob
             return blk
 
-        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT, mw=3.50)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT)
+        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT, title_size=30, mw=3.10)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT, title_size=30, mw=3.10)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT, title_size=30, mw=3.10)
 
         timeline = fixed_slot_timeline_rtl(
             [s1, s2, s3],

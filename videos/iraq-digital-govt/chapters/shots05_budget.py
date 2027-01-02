@@ -406,8 +406,8 @@ class S33bHalfOilDay(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s33b.day"), (clock_dial, "grow", "s33b.day"),
-                (chart.rows[0], "right", "s33b.day"), (chart.rows[1], "right", "s33b.half"),
-                (chart.rows[2], "right", "s33b.tax"), (takeaway, "up", "s33b.half"),
+                (chart.rows[0], "right", "s33b.day"), (chart.rows[2], "right", "s33b.tax"),
+                (chart.rows[1], "right", "s33b.half"), (takeaway, "up", "s33b.half"),
             ],
             motion=lambda scene: scene.play(
                 Flash(clock_dial.get_center(), color=GOLD, line_length=0.20, flash_radius=0.95, run_time=0.60),
@@ -556,9 +556,9 @@ class S35FarFromSecond(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s35.title"),
-                (Group(plinth, t_customs, n_cus, sep, chart.rows[0]), "right", "s35.tower"),
                 (Group(t_saving, n_sav, chart.rows[1]), "right", "s35.saving"),
                 (Group(t_tax, n_tax, gap_badge, chart.rows[2]), "right", "s35.tax"),
+                (Group(plinth, t_customs, n_cus, sep, chart.rows[0]), "right", "s35.tower"),
                 (note, "up", "s35.tower_lab"),
             ],
             motion=lambda scene: scene.play(

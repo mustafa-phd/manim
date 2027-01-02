@@ -10112,6 +10112,39 @@ def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
     assert "speedometer_gauge(..., rtl=False)" in rtl_joined
 
 
+def test_qc_monotonic_cues_boundary_truncation_portraits_and_ocr_default(tmp_path: Path, monkeypatch, write_files):
+    """Verify QC catches inverted cues, premature boundary truncation, portrait boxes, and fail-closed clip OCR."""
+    write_files({
+        "mono_demo/chapters/shots06_bad.py": (
+            "class S40Bad:\n"
+            "    def construct(self):\n"
+            "        cine(self, p, [(a, 'right', 's40.late'), (b, 'up', 's40.early')])\n"
+        ),
+    })
+    bundle = {"aligned": {"ch06": {"s40.early": {"start": 10.0}, "s40.late": {"start": 20.0}}}, "ch_cues": {}}
+    _chk, mono_viols = qc_local._audit_shot_cue_monotonicity(tmp_path / "mono_demo", bundle)
+    assert any("non-monotonic" in v or "late opening" in v for v in mono_viols)
+
+    trunc_aligned = {
+        "ch06": {
+            "s37.no_start": {"start": 44.54},
+            "bridge.s37_invention": {"start": 46.65},
+            "s38.adviser": {"start": 52.39},
+        }
+    }
+    _bchk, trunc_viols = qc_local._audit_retention_shot_boundaries("drivers.py", ["ch06"], {}, trunc_aligned)
+    assert any("premature _next_shot_boundary truncation" in v for v in trunc_viols)
+
+    boxes = qc_local._OFFICIAL_PORTRAIT_SHOT_BOXES
+    assert len(boxes) >= 18
+    assert len(boxes["S40TwoStories"]) == 2 and len(boxes["S86SameSlogan"]) == 2
+    assert len(boxes["S93bAhmedKazem"]) == 1
+
+    monkeypatch.setattr(qc_local.shutil, "which", lambda _name: None)
+    assert qc_local.parse_args(["--audit-clips"]).check_clip_ocr is True
+    assert qc_local.parse_args(["--audit-clips", "--no-check-clip-ocr"]).check_clip_ocr is False
+
+
 
 
 

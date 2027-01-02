@@ -2078,6 +2078,39 @@ def test_rebuilt_shots_rtl_typography_and_contrast_sweep(repo_ast_cache):
     assert not bad_pulses, f"Low-trough pulse calls remaining in chapters: {bad_pulses}"
 
 
+def test_all_chapters_monotonic_cue_order_and_rebuilt_shot_contracts(repo_ast_cache):
+    """Static guard: every cued/show shot across all 14 chapters is monotonic and rebuilt shots keep sync contracts."""
+    from pipeline import qc_local
+
+    drivers_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "drivers.py")
+    ch_cues = {}
+    for node in drivers_tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            m = re.match(r"^CH(\d+)_WORD_CUES$", node.targets[0].id)
+            if m:
+                ch_cues[f"ch{m.group(1)}"] = ast.literal_eval(node.value)
+    checked, viols = qc_local._audit_shot_cue_monotonicity(
+        CHAPTERS_DIR.parent, {"aligned": {}, "ch_cues": ch_cues}
+    )
+    assert checked > 0 and viols == [], f"Cue-order inversions detected: {viols}"
+
+    s02 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S02NoLaw")
+    assert any(
+        isinstance(n, ast.Call) and _call_name(n) == "cine"
+        and any(k.arg == "end_cue" and isinstance(k.value, ast.Constant) and k.value.value == "s02.out" for k in n.keywords)
+        for n in ast.walk(s02)
+    )
+    s08_fn = repo_ast_cache.find_func(CHAPTERS_DIR / "shots01_opening.py", "_ch01_s08_visual_iraq_pass_id")
+    assert "qmark" in repo_ast_cache.call_names(s08_fn)
+    s18 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots03_cloud.py", "S18CloudPromise")
+    assert "بلا قانون حماية" not in repo_ast_cache.string_constants(s18)
+    s82 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots10_obstacles.py", "S82EcommerceSystem")
+    s82_strs = repo_ast_cache.string_constants(s82)
+    assert "منصة التاجر" in s82_strs and "WooCommerce" not in s82_strs and "Shopify" not in s82_strs
+    s114 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S114HundredDayPlan")
+    assert "خطة المئة يوم وحدها لا تكفي" in repo_ast_cache.string_constants(s114)
+
+
 
 
 
