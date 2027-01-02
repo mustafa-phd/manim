@@ -155,11 +155,93 @@ CHAPTER_TITLES_EN: tuple[str, ...] = tuple(getattr(_DEFAULT_EPISODE_CFG, "CHAPTE
 validate_vtt_headers = _canonical_captions.validate_vtt_headers
 
 
+_SEMANTIC_YEAR_AR_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("yr:2027", ("ألفين وسبعة وعشرين", "2027")),
+    ("yr:2026", ("ألفين وستة وعشرين", "2026")),
+    ("yr:2025", ("ألفين وخمسة وعشرين", "2025")),
+    ("yr:2024", ("ألفين وأربعة وعشرين", "2024")),
+    ("yr:2023", ("ألفين وتلاثة وعشرين", "ألفين وثلاثة وعشرين", "2023")),
+    ("yr:2022", ("ألفين واثنين وعشرين", "2022")),
+    ("yr:2021", ("ألفين وواحد وعشرين", "2021")),
+    ("yr:2019", ("ألفين وتسعطعش", "2019")),
+    ("yr:2015", ("ألفين وخمسطعش", "2015")),
+    ("yr:2012", ("ألفين واطنعش", "ألفين واثنعش", "ألفين وأطنعش", "2012")),
+    ("yr:2003", ("2003",)),
+)
+_SEMANTIC_YEAR_2003_AR_RE = re.compile(r"ألفين و(?:تلاتة|تلاثة|ثلاثة)(?!\s+وعشرين)")
+_SEMANTIC_YEAR_EN_RE = re.compile(r"\b(20(?:03|12|15|19|21|22|23|24|25|26|27))\b")
+_EXTRA_BILINGUAL_ANCHORS: tuple[tuple[str, tuple[str, ...], re.Pattern[str]], ...] = (
+    ("Commercis", ("كوميرسيس", "Commercis"), re.compile(r"\bcommercis\b", re.IGNORECASE)),
+    ("SuperQi", ("سوبر كي", "SuperQi"), re.compile(r"\bsuperqi\b", re.IGNORECASE)),
+    ("840M", ("ثمانمية وأربعين مليون", "840 مليون"), re.compile(r"(?:\$840\b|\b840\s*million\b)", re.IGNORECASE)),
+    ("150M", ("مية وخمسين مليون", "150 مليون"), re.compile(r"(?:\$150\b|\b150\s*million\b)", re.IGNORECASE)),
+    ("Al-Darraji", ("الدراجي",), re.compile(r"\b(?:al-)?darraji\b", re.IGNORECASE)),
+    ("Al-Tamimi", ("التميمي",), re.compile(r"\b(?:al-)?tamimi\b", re.IGNORECASE)),
+    ("Al-Yasiri", ("الياسري", "هيام"), re.compile(r"\b(?:hayam|al-yasiri|yasiri)\b", re.IGNORECASE)),
+    ("Al-Abadi", ("العبادي",), re.compile(r"\b(?:al-)?abadi\b", re.IGNORECASE)),
+    ("Al-Kilabi", ("الكلابي",), re.compile(r"\b(?:al-)?kilabi\b", re.IGNORECASE)),
+    ("Al-Musawi", ("الموسوي",), re.compile(r"\b(?:al-)?musawi\b", re.IGNORECASE)),
+    ("Al-Zaidi", ("الزيدي",), re.compile(r"\b(?:al-)?zaidi\b", re.IGNORECASE)),
+    ("Customs", ("كمارك", "الكمارك"), re.compile(r"\bcustoms\b", re.IGNORECASE)),
+    ("Decision 950", ("تسعمية وخمسين", "950"), re.compile(r"\b950\b")),
+    ("Stripe", ("سترايب", "Stripe"), re.compile(r"\bstripe\b", re.IGNORECASE)),
+    ("PayPal", ("بايبال", "PayPal"), re.compile(r"\bpaypal\b", re.IGNORECASE)),
+    ("GTMI", ("جي تي إم آي", "GTMI"), re.compile(r"\bgtmi\b", re.IGNORECASE)),
+)
+
+
+def _extract_bilingual_semantic_anchors(
+    text: str,
+    *,
+    is_ar: bool,
+    entity_anchors: Sequence[tuple[str, str, str]] | None = None,
+) -> set[str]:
+    """Extract canonical year and entity anchor tags from an Arabic or English caption span."""
+    raw = _strip_bidi(text)
+    found: set[str] = set()
+    if is_ar:
+        for tag, pats in _SEMANTIC_YEAR_AR_PATTERNS:
+            if any(p in raw for p in pats):
+                found.add(tag)
+        if _SEMANTIC_YEAR_2003_AR_RE.search(raw):
+            found.add("yr:2003")
+        anchors = entity_anchors if entity_anchors is not None else tuple(
+            getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ()) or ()
+        )
+        for label, ar_tok, _en_tok in anchors:
+            if ar_tok and ar_tok in raw:
+                found.add(f"ent:{label}")
+        for label, ar_pats, _en_re in _EXTRA_BILINGUAL_ANCHORS:
+            if any(p in raw for p in ar_pats):
+                found.add(f"ext:{label}")
+    else:
+        for m in _SEMANTIC_YEAR_EN_RE.finditer(raw):
+            found.add(f"yr:{m.group(1)}")
+        anchors = entity_anchors if entity_anchors is not None else tuple(
+            getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ()) or ()
+        )
+        raw_low = raw.lower()
+        for label, _ar_tok, en_tok in anchors:
+            if not en_tok:
+                continue
+            if en_tok == "$84":
+                if re.search(r"\$84(?![0-9])", raw):
+                    found.add(f"ent:{label}")
+            elif en_tok.lower() in raw_low:
+                found.add(f"ent:{label}")
+        for label, _ar_pats, en_re in _EXTRA_BILINGUAL_ANCHORS:
+            if en_re.search(raw):
+                found.add(f"ext:{label}")
+    return found
+
+
 def verify_caption_sync(
     ar_cues: Sequence[SubtitleCue],
     en_cues: Sequence[SubtitleCue],
+    *,
+    check_semantic_parity: bool = True,
 ) -> dict[str, object]:
-    """Verify strict 1:1 cue index and millisecond timestamp parity between AR and EN cues."""
+    """Verify strict 1:1 cue index, millisecond timestamp, and cue-boundary semantic parity between AR and EN cues."""
     errors: list[str] = []
     if len(ar_cues) != len(en_cues):
         errors.append(f"Cue count mismatch: Arabic has {len(ar_cues)} cues, English has {len(en_cues)} cues.")
@@ -174,6 +256,18 @@ def verify_caption_sync(
             )
         if not en_cue.text.strip():
             errors.append(f"English cue {en_cue.index} is empty.")
+    if check_semantic_parity and len(ar_cues) == len(en_cues) and len(ar_cues) >= 2:
+        ar_anc = [_extract_bilingual_semantic_anchors(c.text, is_ar=True) for c in ar_cues]
+        en_anc = [_extract_bilingual_semantic_anchors(c.text, is_ar=False) for c in en_cues]
+        for i in range(len(ar_cues)):
+            # Flag any year or entity anchor shifted to an adjacent cue (+/- 1)
+            for tag in sorted(ar_anc[i] - en_anc[i]):
+                if (i > 0 and tag in en_anc[i - 1] and tag not in ar_anc[i - 1]) or (
+                    i + 1 < len(ar_cues) and tag in en_anc[i + 1] and tag not in ar_anc[i + 1]
+                ):
+                    errors.append(
+                        f"Cue {ar_cues[i].index} semantic boundary shift: {tag} in Arabic cue {ar_cues[i].index} shifted to adjacent English cue."
+                    )
     return {
         "ok": len(errors) == 0,
         "ar_cue_count": len(ar_cues),
@@ -202,8 +296,9 @@ def _best_two_line_wrap(
     max_cpl: int = 42,
     *,
     reject_tail: Callable[[str], bool] | None = None,
+    reject_break: Callable[[str, str], bool] | None = None,
 ) -> list[str] | None:
-    """Return a balanced bottom-heavy 1-2 line wrap within `max_cpl`, or None if impossible."""
+    """Return a balanced bottom-heavy 1-2 line wrap within `max_cpl`, respecting atomic spans, or None if impossible."""
     if not words:
         return None
     joined = " ".join(words)
@@ -219,6 +314,8 @@ def _best_two_line_wrap(
         if len(l1) > max_cpl or len(l2) > max_cpl:
             continue
         if reject_tail is not None and reject_tail(words[k - 1]):
+            continue
+        if reject_break is not None and reject_break(words[k - 1], words[k]):
             continue
         score = abs(len(l2) - len(l1)) * 0.2
         if len(l1) > len(l2):
@@ -288,7 +385,10 @@ def wrap_en_caption_lines(
     def _try_wrap(w: Sequence[str]) -> list[str] | None:
         if max_lines >= 2:
             guarded = _best_two_line_wrap(
-                w, max_cpl=max_cpl, reject_tail=_canonical_captions.is_banned_line_end_en_word
+                w,
+                max_cpl=max_cpl,
+                reject_tail=_canonical_captions.is_banned_line_end_en_word,
+                reject_break=_canonical_captions.is_english_mid_span_break,
             )
             if guarded is not None:
                 return guarded
@@ -581,7 +681,21 @@ def _wrap_ar_segment_lines(
         cleaned.split(),
         max_cpl=max_cpl,
         reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+        reject_break=_canonical_captions.is_arabic_mid_number_break,
     )
+    if best is None:
+        best = _best_two_line_wrap(
+            cleaned.split(),
+            max_cpl=max_cpl,
+            reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+            reject_break=lambda p, n: _canonical_captions.is_arabic_mid_number_break(p, n, allow_month_year=True),
+        )
+    if best is None:
+        best = _best_two_line_wrap(
+            cleaned.split(),
+            max_cpl=max_cpl,
+            reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+        )
     if best is None:
         raise ValueError(f"Unable to wrap Arabic segment within {max_cpl} CPL without NO_LINE_END violation: {cleaned!r}")
     return best
@@ -593,11 +707,18 @@ def _wrap_en_segment_lines(
     max_cpl: int = EN_MAX_CPL,
     max_lines: int = EN_MAX_LINES,
 ) -> list[str]:
-    """Preserve vetted multi-line English segment breaks when valid and free of dangling ends, else wrap cleanly."""
+    """Preserve vetted multi-line English segment breaks when valid and free of dangling ends or atomic splits, else wrap cleanly."""
     raw_lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
+    has_atomic_line_break = (
+        len(raw_lines) == 2
+        and bool(raw_lines[0].split())
+        and bool(raw_lines[1].split())
+        and _canonical_captions.is_english_mid_span_break(raw_lines[0].split()[-1], raw_lines[1].split()[0])
+    )
     if (
         raw_lines
         and len(raw_lines) <= max_lines
+        and not has_atomic_line_break
         and all(
             len(ln) <= max_cpl
             and (not (toks := ln.split()) or not _canonical_captions.is_banned_line_end_en_word(toks[-1]))
@@ -674,8 +795,15 @@ def _fit_en_without_word_drop(
     compressed = compress_english_caption_text(raw_text, budget)
     words = compressed.split()
     lines = _best_two_line_wrap(
-        words, max_cpl=max_cpl, reject_tail=_canonical_captions.is_banned_line_end_en_word
+        words,
+        max_cpl=max_cpl,
+        reject_tail=_canonical_captions.is_banned_line_end_en_word,
+        reject_break=_canonical_captions.is_english_mid_span_break,
     )
+    if lines is None:
+        lines = _best_two_line_wrap(
+            words, max_cpl=max_cpl, reject_tail=_canonical_captions.is_banned_line_end_en_word
+        )
     if lines is None:
         lines = _best_two_line_wrap(words, max_cpl=max_cpl)
     if lines is not None and len(" ".join(lines)) <= budget:
@@ -689,26 +817,53 @@ def validate_en_captions(
     max_cps: float = EN_MAX_CPS,
     max_lines: int = EN_MAX_LINES,
     shot_cuts: Sequence[float] | None = None,
+    max_total_s: float | None = None,
+    ar_cues: Sequence[SubtitleCue] | None = None,
+    check_glossary: bool = True,
+    check_hygiene: bool = True,
 ) -> list[str]:
-    """Validate English cues against WCAG 2.2 SC 1.2.2 / Netflix timed-text limits."""
+    """Validate English cues against WCAG 2.2 SC 1.2.2, runtime bounds, atomic spans, dangling words, and proper-noun glossary."""
     errors: list[str] = []
     cuts = _canonical_captions.parse_shot_cuts_arg(shot_cuts)
+    glossary_rules = tuple(getattr(_DEFAULT_EPISODE_CFG, "FORBIDDEN_EN_PROPER_NOUN_VARIANTS", ()) or ())
+    prev_words: list[str] = []
     for cue in en_cues:
         lines = [ln for ln in cue.text.splitlines() if ln.strip()]
         if not lines:
             errors.append(f"Cue {cue.index}: empty cue")
+            prev_words = []
             continue
         if len(lines) > max_lines:
             errors.append(f"Cue {cue.index}: {len(lines)} lines > {max_lines}")
         for ln in lines:
             if len(ln) > max_cpl:
                 errors.append(f"Cue {cue.index}: line length {len(ln)} > {max_cpl} ({ln!r})")
+            if check_hygiene:
+                toks = ln.strip().split()
+                if toks and _canonical_captions.is_banned_line_end_en_word(toks[-1]):
+                    errors.append(f"Cue {cue.index}: dangling English function word at line end ({toks[-1]!r})")
+        if check_hygiene and len(lines) == 2:
+            l1_toks, l2_toks = lines[0].strip().split(), lines[1].strip().split()
+            if l1_toks and l2_toks and _canonical_captions.is_english_mid_span_break(l1_toks[-1], l2_toks[0]):
+                errors.append(f"Cue {cue.index}: intra-cue mid-number/date/currency split ({l1_toks[-1]!r} | {l2_toks[0]!r})")
+        flat_text = " ".join(ln.strip() for ln in lines)
+        cur_words = flat_text.split()
+        if check_hygiene and prev_words and cur_words:
+            if _canonical_captions.is_english_mid_span_break(prev_words[-1], cur_words[0]):
+                errors.append(f"Cue {cue.index}: cross-cue mid-number/date/currency split ({prev_words[-1]!r} | {cur_words[0]!r})")
+        if check_glossary:
+            for canonical_name, desc, pat in glossary_rules:
+                if pat.search(flat_text):
+                    errors.append(f"Cue {cue.index}: non-canonical proper-noun spelling ({desc}; use {canonical_name!r})")
+        prev_words = cur_words
         start_s = parse_srt_timestamp_seconds(cue.start_srt)
         end_s = parse_srt_timestamp_seconds(cue.end_srt)
         dur = end_s - start_s
         if dur <= 0:
             errors.append(f"Cue {cue.index}: non-positive duration {dur:.3f}s")
             continue
+        if max_total_s is not None and end_s > float(max_total_s) + 1e-3:
+            errors.append(f"Cue {cue.index}: end {end_s:.3f}s exceeds episode timeline {float(max_total_s):.3f}s")
         visible_chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
         cps = visible_chars / dur
         if cps > max_cps + 1e-6:
@@ -717,6 +872,11 @@ def validate_en_captions(
             for cut in cuts:
                 if start_s + 1e-3 < cut < end_s - 1e-3:
                     errors.append(f"Cue {cue.index}: crosses shot cut at {cut:.3f}s")
+    if ar_cues is not None:
+        sync_rep = verify_caption_sync(ar_cues, en_cues, check_semantic_parity=True)
+        for err in sync_rep.get("errors", ()):  # type: ignore[union-attr]
+            if "semantic boundary shift" in str(err):
+                errors.append(str(err))
     return errors
 
 
@@ -912,7 +1072,7 @@ def _lp_cue_min_ms(ar_lines: Sequence[str], en_lines: Sequence[str], *, max_cps:
     if fixed_ms is not None:
         return max(min_dur_ms, min(int(round(MAX_CAPTION_DUR_S * 1000)) - 50, fixed_ms))
     eff_ch = _lp_cue_eff_chars(ar_lines, en_lines)
-    return max(min_dur_ms, int(math.ceil(eff_ch / (max_cps - 0.005) * 1000)))
+    return max(min_dur_ms, int(math.ceil(eff_ch / (max_cps - 0.001) * 1000)))
 
 
 def _lp_wrap_ar_words_rtl(words: Sequence[str], *, max_cpl: int) -> list[str] | None:
@@ -922,7 +1082,15 @@ def _lp_wrap_ar_words_rtl(words: Sequence[str], *, max_cpl: int) -> list[str] | 
         words,
         max_cpl=max_cpl,
         reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+        reject_break=_canonical_captions.is_arabic_mid_number_break,
     )
+    if wrapped is None:
+        wrapped = _best_two_line_wrap(
+            words,
+            max_cpl=max_cpl,
+            reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+            reject_break=lambda p, n: _canonical_captions.is_arabic_mid_number_break(p, n, allow_month_year=True),
+        )
     if wrapped is None:
         return None
     return [_canonical_captions.apply_rtl_marks(ln) for ln in wrapped]
@@ -935,6 +1103,7 @@ def _lp_wrap_en_words(words: Sequence[str], *, max_cpl: int, max_lines: int = EN
         words,
         max_cpl=max_cpl,
         reject_tail=_canonical_captions.is_banned_line_end_en_word,
+        reject_break=_canonical_captions.is_english_mid_span_break,
     )
     if wrapped is None or len(wrapped) > max_lines:
         return None
@@ -956,9 +1125,6 @@ def _lp_waterfill_interval_ms(
     durs = list(mins_ms)
     extra = (span_ms - igap_ms * max(0, n - 1)) - sum(durs)
     cursor = left_ms
-    if extra > 0 and (first_orig := items[0].get("orig_start_ms")) is not None:
-        if (shift := min(extra, max(0, int(first_orig) - left_ms))) > 0:  # type: ignore[arg-type]
-            cursor, extra = left_ms + shift, extra - shift
     if extra > 0:
         weights = [0 if items[i]["fixed_ms"] is not None else _lp_cue_eff_chars(items[i]["ar_lines"], items[i]["en_lines"]) for i in range(n)]  # type: ignore[arg-type]
         for _ in range(25):
@@ -1019,11 +1185,13 @@ def _lp_is_en_locked_pair(prev_word: str, next_word: str) -> bool:
 
 
 def _lp_collect_ar_split_cands(
-    ar_words: Sequence[str], *, max_cpl: int, max_left_chars: int,
+    ar_words: Sequence[str], *, max_cpl: int, max_left_chars: int, min_side_words: int = 2,
 ) -> list[tuple[float, int, int, float, list[str], list[str]]]:
     cap_mod = _canonical_captions
     cands: list[tuple[float, int, int, float, list[str], list[str]]] = []
-    for k in range(2, len(ar_words) - 1):
+    lo = max(1, min_side_words)
+    hi = len(ar_words) - max(1, min_side_words) + 1
+    for k in range(lo, hi):
         if (
             cap_mod._is_banned_line_end_word(ar_words[k - 1])
             or cap_mod.is_arabic_mid_number_break(ar_words[k - 1], ar_words[k])
@@ -1043,14 +1211,17 @@ def _lp_collect_ar_split_cands(
 
 
 def _lp_collect_en_split_cands(
-    en_words: Sequence[str], *, max_cpl: int, max_left_chars: int,
+    en_words: Sequence[str], *, max_cpl: int, max_left_chars: int, min_side_words: int = 2,
 ) -> list[tuple[float, int, int, float, list[str], list[str]]]:
     cap_mod = _canonical_captions
     cands: list[tuple[float, int, int, float, list[str], list[str]]] = []
-    for j in range(2, len(en_words) - 1):
+    lo = max(1, min_side_words)
+    hi = len(en_words) - max(1, min_side_words) + 1
+    for j in range(lo, hi):
         prev_w, next_w = en_words[j - 1], en_words[j]
         if (
             cap_mod.is_banned_line_end_en_word(prev_w)
+            or cap_mod.is_english_mid_span_break(prev_w, next_w)
             or (prev_w.endswith(",") and next_w.startswith("It"))
             or (prev_w.endswith(".") and next_w == "and")
         ):
@@ -1072,16 +1243,36 @@ def _lp_split_to_fit_left(
     ar_words: Sequence[str], en_words: Sequence[str], *, left_cap_ms: int, right_cap_ms: int, max_cpl: int, max_cps: float,
     tight: bool = False, prefer_sentence: bool = False,
 ) -> tuple[list[str], list[str], list[str], list[str]] | None:
-    """Jointly split AR and EN word lists with bilingual linguistic guards so the left half fits `left_cap_ms`."""
+    """Jointly split AR and EN word lists with semantic entity/year anchors and atomic span guards."""
     min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
     max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.005))
-    if len(ar_words) < 4 or len(en_words) < 4 or left_cap_ms < min_dur_ms or max_left_chars < 1:
+    min_side = 2
+    if len(ar_words) < 2 * min_side or len(en_words) < 2 * min_side or left_cap_ms < min_dur_ms or max_left_chars < 1:
         return None
-    ar_cands = _lp_collect_ar_split_cands(ar_words, max_cpl=max_cpl, max_left_chars=max_left_chars)
-    en_cands = _lp_collect_en_split_cands(en_words, max_cpl=max_cpl, max_left_chars=max_left_chars)
+    ar_cands = _lp_collect_ar_split_cands(ar_words, max_cpl=max_cpl, max_left_chars=max_left_chars, min_side_words=min_side)
+    en_cands = _lp_collect_en_split_cands(en_words, max_cpl=max_cpl, max_left_chars=max_left_chars, min_side_words=min_side)
     if not ar_cands or not en_cands:
         return None
     target_ratio = left_cap_ms / max(left_cap_ms + max(right_cap_ms, min_dur_ms), 1)
+
+    full_ar_anchors = _extract_bilingual_semantic_anchors(" ".join(ar_words), is_ar=True)
+    full_en_anchors = _extract_bilingual_semantic_anchors(" ".join(en_words), is_ar=False)
+    shared_anchors = full_ar_anchors & full_en_anchors
+
+    ar_cand_anchors = [
+        (
+            _extract_bilingual_semantic_anchors(" ".join(l_ar), is_ar=True) & shared_anchors,
+            _extract_bilingual_semantic_anchors(" ".join(r_ar), is_ar=True) & shared_anchors,
+        )
+        for _, _, _, _, l_ar, r_ar in ar_cands
+    ]
+    en_cand_anchors = [
+        (
+            _extract_bilingual_semantic_anchors(" ".join(l_en), is_ar=False) & shared_anchors,
+            _extract_bilingual_semantic_anchors(" ".join(r_en), is_ar=False) & shared_anchors,
+        )
+        for _, _, _, _, l_en, r_en in en_cands
+    ]
 
     ar_tot = max(
         (_canonical_captions.cue_visible_chars(l_ar) + _canonical_captions.cue_visible_chars(r_ar) for _, _, _, _, l_ar, r_ar in ar_cands[:1]),
@@ -1094,30 +1285,43 @@ def _lp_split_to_fit_left(
     base_tot = max(ar_tot, en_tot, 1)
     best_score: float | None = None
     best_split: tuple[list[str], list[str], list[str], list[str]] | None = None
-    for ar_frac, _ar_l_ch, ar_rank, ar_fp_pen, l_ar, r_ar in ar_cands:
+    for ai, (ar_frac, _ar_l_ch, ar_rank, ar_fp_pen, l_ar, r_ar) in enumerate(ar_cands):
+        if prefer_sentence and ar_rank < 2:
+            continue
         ar_r_ch = _canonical_captions.cue_visible_chars(r_ar)
-        for en_frac, _en_l_ch, en_rank, en_lp_pen, l_en, r_en in en_cands:
+        l_ar_a, r_ar_a = ar_cand_anchors[ai]
+        for ei, (en_frac, _en_l_ch, en_rank, en_lp_pen, l_en, r_en) in enumerate(en_cands):
             if _lp_cue_min_ms(l_ar, l_en, max_cps=max_cps) > left_cap_ms:
                 continue
+            l_en_a, r_en_a = en_cand_anchors[ei]
+            anchor_mismatch = len(l_ar_a ^ l_en_a) + len(r_ar_a ^ r_en_a)
+            if anchor_mismatch > 0:
+                continue
+            anchor_pen = 0.0
             frac_drift = abs(en_frac - ar_frac)
             if tight:
                 r_min = _lp_cue_min_ms(r_ar, r_en, max_cps=max_cps)
-                punct_term = -0.25 if (ar_rank > 0 and en_rank > 0) else 0.0
-                score = (r_min / 1000.0) * 20.0 + frac_drift * 1.5 + punct_term + (ar_fp_pen + en_lp_pen) * 0.15
+                if prefer_sentence and ar_rank == 2:
+                    punct_term = -40.0 if en_rank == 2 else -25.0
+                else:
+                    punct_term = -0.25 if (ar_rank > 0 and en_rank > 0) else 0.0
+                score = anchor_pen + (r_min / 1000.0) * 20.0 + frac_drift * 1.5 + punct_term + (ar_fp_pen + en_lp_pen) * 0.15
             else:
                 en_r_ch = _lp_en_visible_chars(r_en)
                 rem_ratio = max(ar_r_ch, en_r_ch) / base_tot
                 target_drift = abs(ar_frac - target_ratio) + abs(en_frac - target_ratio)
-                if ar_rank > 0 and en_rank > 0:
+                if prefer_sentence and ar_rank == 2:
+                    punct_term = -40.0 if en_rank == 2 else -30.0
+                elif ar_rank > 0 and en_rank > 0:
                     if ar_rank == 2 and en_rank == 2:
-                        punct_term = -8.0 if prefer_sentence else -2.8
+                        punct_term = -2.8
                     else:
-                        punct_term = -5.0 if prefer_sentence else -1.5
+                        punct_term = -12.0 if prefer_sentence else -1.5
                 elif (ar_rank > 0) != (en_rank > 0):
                     punct_term = -0.2 if frac_drift <= 0.12 else 0.4
                 else:
                     punct_term = 0.0
-                score = rem_ratio * 24.0 + frac_drift * 5.0 + target_drift + punct_term + (ar_fp_pen + en_lp_pen)
+                score = anchor_pen + rem_ratio * 24.0 + frac_drift * 5.0 + target_drift + punct_term + (ar_fp_pen + en_lp_pen)
             if best_score is None or score < best_score:
                 best_score = score
                 best_split = (l_ar, r_ar, l_en, r_en)
@@ -1221,7 +1425,7 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
     cuts = _canonical_captions.parse_shot_cuts_arg(shot_cuts)
     if not cuts or not ar_cap_cues:
         return ar_cap_cues, [list(lines) for lines in en_lines_list]
-    min_gap_ms = int(math.ceil(MIN_CAPTION_GAP_S * 1000)) + 1
+    min_gap_ms = int(math.ceil(MIN_CAPTION_GAP_S * 1000))
     pref_gap_ms = max(min_gap_ms, int(round((gap_s if gap_s is not None else 0.100) * 1000)))
     total_ms = int(round((total_duration_s if total_duration_s is not None else max(float(c["end"]) for c in ar_cap_cues)) * 1000))
     cuts_ms = sorted({int(round(c * 1000)) for c in cuts if 0 < int(round(c * 1000)) < total_ms})
@@ -1257,19 +1461,170 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
         win_starts.append(ws)
     win_starts.append(total_ms)
 
+    group_raw_min = [
+        sum(
+            _lp_cue_min_ms(ar_cap_cues[i]["lines"], en_lines_list[i], max_cps=max_cps)  # type: ignore[arg-type]
+            for i in idxs
+        )
+        + min_gap_ms * max(0, len(idxs) - 1)
+        for idxs in groups
+    ]
+
     out_ar: list[dict[str, object]] = []
     out_en: list[list[str]] = []
-    for gi, idxs in enumerate(groups):
-        w_start = max(win_starts[gi], int(round(float(out_ar[-1]["end"]) * 1000)) + min_gap_ms) if out_ar else win_starts[gi]  # type: ignore[arg-type]
-        w_end = win_starts[gi + 1] - (min_gap_ms if gi + 1 < len(groups) else 0)
-        w_ar, w_en = _lp_pack_window_to_shot_cuts(
-            [ar_cap_cues[i] for i in idxs], [en_lines_list[i] for i in idxs], cuts_ms,
-            win_start_ms=w_start, win_end_ms=w_end, max_cps=max_cps, max_cpl=max_cpl,
-            min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices={0} if len(groups) > 1 else set(),
+    # Bounded iterative slack redistribution using true minimum chapter budgets so every chapter
+    # fits strictly inside its window AND the final cue finishes at or before total_ms.
+    for _attempt in range(12):
+        out_ar = []
+        out_en = []
+        overruns: list[int] = [0] * len(groups)
+        est_slacks: list[int] = [0] * len(groups)
+        for gi, idxs in enumerate(groups):
+            w_start = max(win_starts[gi], int(round(float(out_ar[-1]["end"]) * 1000)) + min_gap_ms) if out_ar else win_starts[gi]  # type: ignore[arg-type]
+            w_end = win_starts[gi + 1] - (min_gap_ms if gi + 1 < len(groups) else 0)
+            w_ar, w_en = _lp_pack_window_to_shot_cuts(
+                [ar_cap_cues[i] for i in idxs], [en_lines_list[i] for i in idxs], cuts_ms,
+                win_start_ms=w_start, win_end_ms=w_end, max_cps=max_cps, max_cpl=max_cpl,
+                min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices={0} if len(groups) > 1 else set(),
+            )
+            if w_ar:
+                actual_end = int(round(float(w_ar[-1]["end"]) * 1000))  # type: ignore[arg-type]
+                if actual_end > w_end:
+                    overruns[gi] = actual_end - w_end
+                    est_slacks[gi] = 0
+                else:
+                    est_slacks[gi] = max(0, (w_end - w_start) - group_raw_min[gi])
+            else:
+                est_slacks[gi] = max(0, w_end - w_start)
+            out_ar.extend(w_ar)
+            out_en.extend(w_en)
+        final_end_ms = int(round(float(out_ar[-1]["end"]) * 1000)) if out_ar else 0  # type: ignore[arg-type]
+        if final_end_ms <= total_ms and not any(overruns):
+            break
+
+        adjusted = False
+        # Identify chapters that need more time (last chapter also includes any total_ms overrun)
+        if final_end_ms > total_ms:
+            overruns[-1] = max(overruns[-1], final_end_ms - total_ms)
+
+        # Borrow slack from the nearest upstream donor chapter with true slack > reserve
+        # Process chapters in forward order so upstream overruns don't cascade into downstream chapters.
+        reserve_ms = 800 if _attempt < 24 else 200
+        for gi in range(len(groups)):
+            if overruns[gi] <= 0:
+                continue
+            need = overruns[gi] + min_gap_ms + 150
+            donor = next((d for d in range(gi - 1, -1, -1) if est_slacks[d] > reserve_ms), None)
+            if donor is not None:
+                give = min(need, max(200, est_slacks[donor] - reserve_ms))
+                if give > 0:
+                    for k in range(donor + 1, gi + 1):
+                        win_starts[k] = max(win_starts[k - 1] + group_raw_min[k - 1] + min_gap_ms, win_starts[k] - give)
+                    est_slacks[donor] = max(0, est_slacks[donor] - give)
+                    adjusted = True
+                    break
+            # Fallback: if no upstream donor has slack, borrow from nearest downstream donor (never exceeding total_ms)
+            if gi + 1 < len(groups):
+                rdonor = next((d for d in range(gi + 1, len(groups)) if est_slacks[d] > reserve_ms), None)
+                if rdonor is not None:
+                    give = min(need, max(200, est_slacks[rdonor] - reserve_ms))
+                    if give > 0:
+                        for k in range(gi + 1, rdonor + 1):
+                            win_starts[k] = min(win_starts[k + 1] - group_raw_min[k] - min_gap_ms, win_starts[k] + give)
+                        est_slacks[rdonor] = max(0, est_slacks[rdonor] - give)
+                        adjusted = True
+                        break
+        if not adjusted:
+            break
+    if out_ar and int(round(float(out_ar[-1]["end"]) * 1000)) > total_ms:  # type: ignore[arg-type]
+        # Fall back to global bounded shot-cut packing across [0, total_ms] so all episode slack is shared
+        ch_anchor_idxs = {
+            next((i for i in g if not _lp_is_sdh_ar_lines(ar_cap_cues[i]["lines"])), g[0])  # type: ignore[arg-type]
+            for g in groups if g
+        } if len(groups) > 1 else set()
+        g_ar, g_en = _lp_pack_window_to_shot_cuts(
+            ar_cap_cues, en_lines_list, cuts_ms,
+            win_start_ms=0, win_end_ms=total_ms, max_cps=max_cps, max_cpl=max_cpl,
+            min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices=ch_anchor_idxs,
         )
-        out_ar.extend(w_ar)
-        out_en.extend(w_en)
+        if g_ar and float(g_ar[-1]["end"]) < float(out_ar[-1]["end"]):  # type: ignore[arg-type]
+            out_ar, out_en = g_ar, g_en
     return out_ar, out_en
+
+
+def compile_canonical_episode_timeline(
+    manifest: Mapping[str, object],
+    *,
+    max_cpl: int = 42,
+    max_cps: float = AR_MAX_CPS,
+    gap_s: float | None = None,
+    total_duration_s: float | None = None,
+    shot_cuts: Sequence[float] | None = None,
+) -> dict[str, object]:
+    """Compile the canonical bounded bilingual timeline and exact chapter spans shared by captions and QC."""
+    ar_sub, en_sub, ar_raw = compile_bilingual_captions_from_segments(
+        manifest,
+        max_cpl=max_cpl,
+        max_cps=max_cps,
+        gap_s=gap_s,
+        total_duration_s=total_duration_s,
+        shot_cuts=shot_cuts,
+    )
+    eff_total = float(total_duration_s if total_duration_s is not None else manifest.get("timeline_duration_s", 1771.6))
+    raw_segments = manifest.get("segments") or []
+    # Map each compiled cue back to its chapter using cumulative Arabic token consumption
+    seg_chapters: list[tuple[int, int]] = []
+    for seg in raw_segments:  # type: ignore[union-attr]
+        if not isinstance(seg, Mapping):
+            continue
+        ch_num = int(seg.get("chapter") or 1)
+        is_sdh_seg = str(seg.get("kind") or "") == "sdh"
+        toks = str(seg.get("ar") or "").split()
+        seg_chapters.append((ch_num, 1 if is_sdh_seg else max(1, len(toks))))
+
+    chapter_spans: dict[str, list[float]] = {}
+    words: list[dict[str, object]] = []
+    seg_idx = 0
+    seg_tok_rem = seg_chapters[0][1] if seg_chapters else 0
+    for cue in ar_raw:
+        s_t, e_t = float(cue["start"]), float(cue["end"])  # type: ignore[arg-type]
+        lines = list(cue["lines"])  # type: ignore[arg-type]
+        is_sdh = _lp_is_sdh_ar_lines(lines)
+        clean_toks = [t for t in _strip_bidi(" ".join(lines)).split() if t]
+        ch_num = seg_chapters[min(seg_idx, len(seg_chapters) - 1)][0] if seg_chapters else 1
+        ch_id = f"ch{ch_num:02d}"
+        if not is_sdh and clean_toks:
+            step = (e_t - s_t) / len(clean_toks)
+            for ti, tok in enumerate(clean_toks):
+                words.append({
+                    "word": tok,
+                    "start": round(s_t + ti * step, 4),
+                    "end": round(s_t + (ti + 1) * step, 4),
+                })
+        if ch_id not in chapter_spans:
+            chapter_spans[ch_id] = [s_t, e_t]
+        else:
+            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], s_t)
+            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], e_t)
+        # Advance segment token cursor
+        consume = 1 if is_sdh else len(clean_toks)
+        while consume > 0 and seg_idx < len(seg_chapters):
+            if consume >= seg_tok_rem:
+                consume -= seg_tok_rem
+                seg_idx += 1
+                seg_tok_rem = seg_chapters[seg_idx][1] if seg_idx < len(seg_chapters) else 0
+            else:
+                seg_tok_rem -= consume
+                consume = 0
+    span_tuples = {k: (round(v[0], 4), round(v[1], 4)) for k, v in chapter_spans.items()}
+    return {
+        "ar_cues": ar_sub,
+        "en_cues": en_sub,
+        "ar_raw_cues": ar_raw,
+        "words": words,
+        "chapter_spans": span_tuples,
+        "total_duration_s": eff_total,
+    }
 
 
 def compile_bilingual_captions_from_segments(
@@ -1349,15 +1704,22 @@ def compile_bilingual_captions_from_segments(
         ar_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines)))
         en_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx])))
 
+    if ar_cap_cues and float(ar_cap_cues[-1]["end"]) > eff_total + 1e-3:  # type: ignore[arg-type]
+        raise ValueError(
+            f"Compiled bilingual captions overrun timeline_duration_s "
+            f"({float(ar_cap_cues[-1]['end']):.3f}s > {eff_total:.3f}s)"  # type: ignore[arg-type]
+        )
+
     ar_problems = cap_mod.validate(
         ar_cap_cues, max_cpl=max_cpl, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S,
         gap=MIN_CAPTION_GAP_S, require_rtl_marks=True, check_line_end=True,
-        shot_cuts=shot_cuts,
+        shot_cuts=shot_cuts, max_total_s=eff_total,
     )
     if ar_problems:
         raise ValueError(f"Compiled Arabic captions failed validation: {ar_problems[:5]}")
     en_problems = validate_en_captions(
-        en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES, shot_cuts=shot_cuts,
+        en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES,
+        shot_cuts=shot_cuts, max_total_s=eff_total, ar_cues=ar_sub_cues,
     )
     if en_problems:
         raise ValueError(f"Compiled English captions failed validation: {en_problems[:5]}")

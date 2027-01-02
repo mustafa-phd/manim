@@ -539,11 +539,11 @@ REGIONAL_MEDIA_DOMAINS = {
     "erembusiness.com", "alarabiya.net", "annahar.com", "aljazeera.net",
     "jordantimes.com", "almamlakatv.com", "alwatanvoice.com",
     "saudigazette.com.sa", "al-ain.com", "alsaudi.news", "aajeg.com",
-    "ultrasawt.com", "arabkhabar.com",
+    "ultrasawt.com",
 }
 SOCIAL_PLATFORM_DOMAINS = {
     "facebook.com", "nabd.com", "nabdapp.com", "klyoum.com", "prezi.com",
-    "files.cdn-files-a.com",
+    "files.cdn-files-a.com", "hathalyoum.net", "arabkhabar.com",
 }
 
 def _load_catalog_json_safe(catalog_path: pathlib.Path = DEFAULT_CATALOG) -> dict[str, Any]:
@@ -2071,20 +2071,62 @@ def _lint_text_leaks(
     return out
 
 
-def _st_lint_source_citations(idx: int, dom: str, status: Any, cits_list: list[dict[str, Any]], errors: list[str]) -> None:
+_GTMI_PERCENT_MISLABEL_RE = re.compile(r"\b(?:46\.42?|99\.64|91\.40?)\s*[%٪]")
+_NON_CANONICAL_MINISTRY_RE = re.compile(r"وزارة\s+الاقتصاد\s+الرقمي\s+والحوكمة(?!\s+والعلوم\s+والتكنولوجيا)")
+_SHORT_REDIRECT_URL_RE = re.compile(
+    r"^https?://(?:www\.)?(?:(?:klyoum\.com/u/|nabdapp\.com/t/|nabd\.com/s/|bit\.ly/|tinyurl\.com/|t\.co/|ow\.ly/|rb\.gy/|goo\.gl/)[^\s]+|[^/]+/(?:u|t)/[A-Za-z0-9_-]+/?$)",
+    re.IGNORECASE,
+)
+
+
+def _is_short_redirect_url(url: str) -> bool:
+    return bool(_SHORT_REDIRECT_URL_RE.match(str(url or "").strip()))
+
+
+def _lint_catalog_text_facts(text: str, prefix: str, errors: list[str]) -> None:
+    raw = str(text or "")
+    for m in _GTMI_PERCENT_MISLABEL_RE.finditer(raw):
+        errors.append(f"{prefix}: GTMI 0-100 index score mislabeled as percentage ({m.group(0)!r})")
+    if _NON_CANONICAL_MINISTRY_RE.search(raw):
+        errors.append(f"{prefix}: non-canonical ministry name 'وزارة الاقتصاد الرقمي والحوكمة' (use 'وزارة الاقتصاد الرقمي')")
+
+
+def _st_lint_source_citations(
+    idx: int,
+    dom: str,
+    status: Any,
+    tier: Any,
+    cits_list: list[dict[str, Any]],
+    errors: list[str],
+    shortener_url_seen: dict[str, str],
+) -> None:
     """Validate individual citations within a catalog source entry."""
     for c_idx, cit in enumerate(cits_list):
         c_status, curl_any = cit.get("status"), cit.get("url")
         pfx = f"sources[{idx}].citations[{c_idx}] ({dom})"
+        if tier == "tier_4_social_or_aggregator" and c_status == "verified":
+            errors.append(f"{pfx}: tier_4_social_or_aggregator citation cannot hold status == 'verified'")
         if status in {"verified", "unresolved_category_b"} and c_status == "discovery_domain":
             errors.append(f"{pfx}: citation inside {status} domain cannot carry status == 'discovery_domain'")
         if isinstance(curl_any, str):
+            clean_u = strip_tracking_params(curl_any.strip())
             if has_tracking_params(curl_any):
                 errors.append(f"{pfx}: citation URL contains tracking query param: {curl_any}")
             if has_unencoded_non_ascii(curl_any):
                 errors.append(f"{pfx}: citation URL contains unencoded non-ASCII characters: {curl_any}")
+            if _is_short_redirect_url(clean_u):
+                prev_owner = shortener_url_seen.get(clean_u)
+                if prev_owner is not None:
+                    errors.append(
+                        f"{pfx}: reused short-redirect URL {clean_u} (already used by {prev_owner})"
+                    )
+                else:
+                    shortener_url_seen[clean_u] = pfx
+            if c_status in {"verified", "single_source_pending"} and is_generic_index_url(curl_any):
+                errors.append(f"{pfx}: {c_status} citation uses generic index URL: {curl_any}")
         claim_ar_any = str(cit.get("claim_ar") or "")
         if claim_ar_any.strip():
+            _lint_catalog_text_facts(claim_ar_any, f"{pfx}.claim_ar", errors)
             errors.extend(_lint_text_leaks(
                 claim_ar_any, is_verified=(c_status == "verified"),
                 verified_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): citation",
@@ -2096,8 +2138,6 @@ def _st_lint_source_citations(idx: int, dom: str, status: Any, cits_list: list[d
                 errors.append(f"{pfx}: verified citation missing https:// url")
             elif is_bare_homepage_url(curl_any):
                 errors.append(f"{pfx}: verified citation uses bare domain root URL: {curl_any}")
-            elif is_generic_index_url(curl_any):
-                errors.append(f"{pfx}: verified citation uses generic index URL: {curl_any}")
             if not claim_ar_any.strip():
                 errors.append(f"{pfx}: verified citation missing claim_ar")
             if is_unresolved_ref(cit.get("verification_ref")):
@@ -2107,6 +2147,7 @@ def _st_lint_source_citations(idx: int, dom: str, status: Any, cits_list: list[d
 def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> set[str]:
     seen_domains: set[str] = set()
     all_registered: set[str] = set()
+    shortener_url_seen: dict[str, str] = {}
     for idx, src in enumerate(sources):
         dom = src.get("domain", "")
         if dom.startswith("www."):
@@ -2124,13 +2165,18 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
                 errors.append(f"sources[{idx}]: alias collides with existing domain/alias: {alias}")
             all_registered.add(alias)
         status, purl = src.get("status"), src.get("primary_url")
+        tier = src.get("reliability_tier")
+        if tier == "tier_4_social_or_aggregator" and status == "verified":
+            errors.append(f"sources[{idx}] ({dom}): tier_4_social_or_aggregator domain cannot hold status == 'verified'")
+        _lint_catalog_text_facts(src.get("institution_name", ""), f"sources[{idx}] ({dom}).institution_name", errors)
+        _lint_catalog_text_facts(src.get("proof_summary_ar", ""), f"sources[{idx}] ({dom}).proof_summary_ar", errors)
+        if status in {"verified", "single_source_pending"} and isinstance(purl, str) and is_generic_index_url(purl):
+            errors.append(f"sources[{idx}] ({dom}): {status} source primary_url is a generic index URL: {purl}")
         if status == "verified":
             if not isinstance(purl, str) or not HTTPS_RE.match(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
             elif is_bare_homepage_url(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a bare domain root: {purl}")
-            elif is_generic_index_url(purl):
-                errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a generic index URL: {purl}")
             elif has_tracking_params(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url contains tracking query param: {purl}")
             if isinstance(purl, str) and has_unencoded_non_ascii(purl):
@@ -2153,7 +2199,7 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
         ))
         if status == "discovery_domain" and src.get("verification_refs") and not cits_list:
             errors.append(f"sources[{idx}] ({dom}): discovery_domain carries verification_refs ({len(src['verification_refs'])}) with empty citations[]")
-        _st_lint_source_citations(idx, dom, status, cits_list, errors)
+        _st_lint_source_citations(idx, dom, status, tier, cits_list, errors, shortener_url_seen)
     return all_registered
 
 

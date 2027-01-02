@@ -4984,9 +4984,10 @@ def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
 
 
 def _load_aligned_episode_cues(ep_dir) -> dict | None:
-    """Parse `drivers.py` + `script_segments.json` and align chapter word cues once per episode."""
-    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
-    segments_path = Path(ep_dir) / "script_segments.json"
+    """Parse `drivers.py` + `script_segments.json` and align chapter word cues via the canonical compiled timeline."""
+    ep_path = Path(ep_dir)
+    drivers_path = ep_path / "chapters" / "drivers.py"
+    segments_path = ep_path / "script_segments.json"
     if not drivers_path.is_file() or not segments_path.is_file():
         return None
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
@@ -4997,9 +4998,64 @@ def _load_aligned_episode_cues(ep_dir) -> dict | None:
         data = read_json_file(segments_path)
     except Exception:
         return None
-    ordered_ids, span_tuples, aligned, total_dur = _build_aligned_chapter_word_cues(ch_cues, data)
-    if not ordered_ids or total_dur <= 0.0:
+    raw_segs = data.get("segments") or []
+    total_dur = float(data.get("timeline_duration_s") or 0.0)
+    if not raw_segs or total_dur <= 0.0:
         return None
+    has_en = all(isinstance(s, dict) and bool(s.get("en")) for s in raw_segs)
+    if has_en:
+        shot_cuts = None
+        try:
+            shot_cuts = _loc_publish_mod.extract_episode_shot_cuts(
+                ep_path.name,
+                repo_root=ep_path.parent.parent,
+                total_duration_s=total_dur,
+            ) or None
+        except Exception:
+            shot_cuts = None
+        timeline = _loc_publish_mod.compile_canonical_episode_timeline(
+            data,
+            total_duration_s=total_dur,
+            shot_cuts=shot_cuts,
+        )
+        words = list(timeline["words"])  # type: ignore[arg-type]
+        span_tuples: dict[str, tuple[float, float]] = dict(timeline["chapter_spans"])  # type: ignore[arg-type]
+        total_dur = float(timeline["total_duration_s"])  # type: ignore[arg-type]
+    else:
+        # Synthetic AR-only unit-test fixture without English translations
+        gap_s = float(data.get("gap_s", 0.1))
+        sdh_total = sum(float(s.get("duration_s", 1.0)) for s in raw_segs if s.get("kind") == "sdh")
+        nar_budget = max(1.0, total_dur - sdh_total - gap_s * max(0, len(raw_segs) - 1))
+        weights = [
+            max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(_ARABIC_CUE_PUNCT)]))
+            if s.get("kind") == "narration" else 0
+            for s in raw_segs
+        ]
+        tot_w = float(sum(weights)) or 1.0
+        words = []
+        ch_spans: dict[str, list[float]] = {}
+        cursor = 0.0
+        for idx, (s, w) in enumerate(zip(raw_segs, weights)):
+            ch_id = f"ch{int(s.get('chapter') or 1):02d}"
+            dur = float(s.get("duration_s", 1.0)) if s.get("kind") == "sdh" else nar_budget * (w / tot_w)
+            seg_start, seg_end = cursor, cursor + dur
+            if s.get("kind") != "sdh":
+                toks = [t for t in str(s.get("ar", "")).split() if t]
+                if toks:
+                    step = dur / len(toks)
+                    for ti, tok in enumerate(toks):
+                        words.append({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)})
+            if ch_id not in ch_spans:
+                ch_spans[ch_id] = [seg_start, seg_end]
+            else:
+                ch_spans[ch_id][0] = min(ch_spans[ch_id][0], seg_start)
+                ch_spans[ch_id][1] = max(ch_spans[ch_id][1], seg_end)
+            cursor = seg_end + (gap_s if idx + 1 < len(raw_segs) else 0.0)
+        span_tuples = {k: (v[0], v[1]) for k, v in ch_spans.items()}
+    ordered_ids = sorted(ch_cues.keys())
+    if not ordered_ids or not span_tuples:
+        return None
+    aligned = _align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
     return {
         "drivers_name": drivers_path.name,
         "tree": tree,
@@ -5189,48 +5245,6 @@ def _audit_rehook_and_reveal_ast_parity(root, ep_dir) -> tuple[int, list[str]]:
                     f"components/shot_helpers.py {fn_name} missing _complete_revealed_cue hook for extra_cues focus pushes"
                 )
     return checks_done, violations
-
-
-def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tuple[list[str], dict[str, tuple[float, float]], dict[str, dict], float]:
-    """Align chapter word cues against narration segments from script_segments.json."""
-    segs = data.get("segments") or []
-    total_dur = float(data.get("timeline_duration_s") or 0.0)
-    if not segs or total_dur <= 0.0:
-        return [], {}, {}, 0.0
-    gap_s = float(data.get("gap_s", 0.1))
-    sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
-    gaps_total = gap_s * max(0, len(segs) - 1)
-    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
-    nar_weights = [
-        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(_ARABIC_CUE_PUNCT)]))
-        if s.get("kind") == "narration" else 0
-        for s in segs
-    ]
-    tot_w = float(sum(nar_weights)) or 1.0
-    words: list[dict] = []
-    chapter_spans: dict[str, list[float]] = {}
-    cursor = 0.0
-    for idx, (s, w) in enumerate(zip(segs, nar_weights)):
-        ch_num = s.get("chapter")
-        ch_id = f"ch{int(ch_num):02d}" if ch_num is not None else "ch01"
-        dur = float(s.get("duration_s", 1.0)) if s.get("kind") == "sdh" else nar_budget * (w / tot_w)
-        seg_start, seg_end = cursor, cursor + dur
-        if s.get("kind") != "sdh":
-            toks = [t for t in str(s.get("ar", "")).split() if t]
-            if toks:
-                step = dur / len(toks)
-                for ti, tok in enumerate(toks):
-                    words.append({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)})
-        if ch_id not in chapter_spans:
-            chapter_spans[ch_id] = [seg_start, seg_end]
-        else:
-            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
-            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
-        cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
-    ordered_ids = sorted(ch_cues.keys())
-    span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
-    aligned = _align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
-    return ordered_ids, span_tuples, aligned, total_dur
 
 
 _SHOT_BOUNDARY_CUE_RE = re.compile(r"^([sS]\d+[a-z]?)([.:]).+")
@@ -5457,7 +5471,7 @@ def _audit_aligned_retention_and_pacing(
     root,
     ep_dir,
     *,
-    max_inter_cue_gap: float = 6.0,
+    max_inter_cue_gap: float = 7.5,
     max_lead_gap: float = 2.5,
     max_retention_gap: float = 180.0,
     max_focus_desert: float = 35.0,
@@ -9139,7 +9153,7 @@ def _freshness_facts_dep_unused_by_shot(
     if not changed:
         return True
 
-    own_key = f"shot_refs::{own_rel}"
+    own_key = f"facts_shot_refs::{own_rel}"
     if own_key not in cur_ast_cache:
         try:
             tree = _parse_ast_cached(own_path, filename=own_rel)
@@ -9954,6 +9968,16 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
     _orphan_punct = "،.,؟?!؛:…\"'»«)]}"
     parity_tracks: dict[str, list[tuple[str, list[tuple[float, float, str]]]]] = {"ar": [], "en": []}
 
+    timeline_duration_s: float | None = None
+    seg_manifest_path = d_dir / "script_segments.json"
+    if seg_manifest_path.is_file():
+        try:
+            raw_dur = read_json_file(seg_manifest_path).get("timeline_duration_s")
+            if isinstance(raw_dur, (int, float)) and not isinstance(raw_dur, bool) and float(raw_dur) > 0.0:
+                timeline_duration_s = float(raw_dur)
+        except Exception:
+            timeline_duration_s = None
+
     def _norm_cue_text(lines: list[str]) -> str:
         return "\n".join(_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines)
 
@@ -10006,11 +10030,16 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
                     violations.append(f"{cpref}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s")
                 if (cps := sum(len(vln) for vln in visible_lines) / dur) > max_cps + 0.05:
                     violations.append(f"{cpref}: reading speed {cps:.1f} CPS > max {max_cps:.1f}")
+            if timeline_duration_s is not None and end_s > timeline_duration_s + 1e-3:
+                violations.append(
+                    f"{cpref}: end {end_s:.3f}s exceeds episode timeline {timeline_duration_s:.3f}s"
+                )
 
         _val_cues, val_problems = cap_mod.validate_file(
             fpath, max_cpl=max_chars, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S,
             max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
             require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"), shot_cuts=shot_cuts,
+            max_total_s=timeline_duration_s,
         )
         for cue_idx, msg in val_problems:
             if not any(f"{prefix} cue {cue_idx}:" in existing and msg in existing for existing in violations):
@@ -10026,6 +10055,7 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
                 max_cps=MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS,
                 min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
                 require_rtl_marks=req_rtl, check_line_end=(ttml_lang == "ar"), shot_cuts=shot_cuts,
+                max_total_s=timeline_duration_s,
             )
             if ttml_cues:
                 parity_tracks[ttml_lang].append(

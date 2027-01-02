@@ -128,7 +128,24 @@ CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("أربعة وثمانين مليون", "84 مليون"),
     ("مية وخمسين مليون", "150 مليون"),
     ("ثمانية وثمانين بالمية", "88%"),
-    ("ستة وأربعين وأربعة أعشار", "46.42%"),
+    ("ستة وأربعين وأربعة أعشار", "46.42"),
+)
+
+# Canonical English proper-noun glossary (single source of truth across captions, manifest, and config)
+CANONICAL_EN_PROPER_NOUNS: dict[str, str] = {
+    "يوسف الكلابي": "Yusuf Al-Kilabi",
+    "مصطفى الموسوي": "Mustafa Al-Musawi",
+    "مظهر محمد صالح": "Mudher Mohammed Salih",
+    "علي الزيدي": "Ali Al-Zaidi",
+    "حيدر العبادي": "Haider Al-Abadi",
+}
+
+FORBIDDEN_EN_PROPER_NOUN_VARIANTS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("Yusuf Al-Kilabi", "Youssef/Yousef or lowercase al-Kilabi", re.compile(r"\b(?:Youssef|Yousef)\s+[Aa]l-Kilabi\b|\bYusuf\s+al-Kilabi\b")),
+    ("Mustafa Al-Musawi", "Al-Mousawi/al-Moussawi/al-Musawi", re.compile(r"\bMustafa\s+(?:[Aa]l-Mous+awi|al-Musawi)\b")),
+    ("Mudher Mohammed Salih", "Saleh spelling", re.compile(r"\bMudher\s+(?:Mohammed\s+)?Saleh\b")),
+    ("Ali Al-Zaidi", "lowercase al-Zaidi", re.compile(r"\bAli\s+al-Zaidi\b")),
+    ("Haider Al-Abadi", "lowercase al-Abadi or bare Abadi", re.compile(r"\bHaider\s+al-Abadi\b|(?<!Al-)(?<!al-)\bAbadi(?:'s)?\b")),
 )
 
 PORTRAIT_REGISTRY: dict[str, str] = {
@@ -140,26 +157,26 @@ PORTRAIT_REGISTRY: dict[str, str] = {
     "محمد الدراجي": "محمد صاحب الدراجي.png",
     "محمد صاحب الدراجي": "محمد صاحب الدراجي.png",
     "محمد صاحب الدراجي.png": "محمد صاحب الدراجي.png",
-    # Ali al-Zaidi (Prime Minister)
+    # Ali Al-Zaidi (Prime Minister)
     "zaidi": "علي الزيدي.png",
     "zaidi.png": "علي الزيدي.png",
     "ali_al_zaidi": "علي الزيدي.png",
     "علي الزيدي": "علي الزيدي.png",
     "علي الزيدي.png": "علي الزيدي.png",
-    # Mohammed Shia' al-Sudani (Former Prime Minister)
+    # Mohammed Shia' Al-Sudani (Former Prime Minister)
     "sudani": "محمد شياع السوداني.png",
     "sudani.png": "محمد شياع السوداني.png",
     "mohammed_shia_al_sudani": "محمد شياع السوداني.png",
     "السوداني": "محمد شياع السوداني.png",
     "محمد شياع السوداني": "محمد شياع السوداني.png",
     "محمد شياع السوداني.png": "محمد شياع السوداني.png",
-    # Hayam al-Yasiri (MP / Former Minister of Communications)
+    # Hayam Al-Yasiri (MP / Former Minister of Communications)
     "yasiri": "هيام الياسري.png",
     "yasiri.png": "هيام الياسري.png",
     "hayam_al_yasiri": "هيام الياسري.png",
     "هيام الياسري": "هيام الياسري.png",
     "هيام الياسري.png": "هيام الياسري.png",
-    # Haider al-Abadi (Former Prime Minister)
+    # Haider Al-Abadi (Former Prime Minister)
     "abadi": "حيدر العبادي.png",
     "abadi.png": "حيدر العبادي.png",
     "haider_al_abadi": "حيدر العبادي.png",
@@ -180,15 +197,18 @@ PORTRAIT_REGISTRY: dict[str, str] = {
     "مظهر صالح": "مظهر محمد صالح.png",
     "مظهر محمد صالح": "مظهر محمد صالح.png",
     "مظهر محمد صالح.png": "مظهر محمد صالح.png",
-    # Yousef al-Kilabi (MP / Deputy Chair of Transport & Communications Committee)
+    # Yusuf Al-Kilabi (MP / Deputy Chair of Transport & Communications Committee)
     "kilabi": "يوسف الكلابي.png",
     "kilabi.png": "يوسف الكلابي.png",
+    "yusuf_al_kilabi": "يوسف الكلابي.png",
     "yousef_al_kilabi": "يوسف الكلابي.png",
     "يوسف الكلابي": "يوسف الكلابي.png",
     "يوسف الكلابي.png": "يوسف الكلابي.png",
-    # Mustafa al-Moussawi (Official Spokesperson, Ministry of Digital Economy)
+    # Mustafa Al-Musawi (Official Spokesperson, Ministry of Digital Economy)
+    "musawi": "مصطفى الموسوي.png",
     "moussawi": "مصطفى الموسوي.png",
     "moussawi.png": "مصطفى الموسوي.png",
+    "mustafa_al_musawi": "مصطفى الموسوي.png",
     "mustafa_al_moussawi": "مصطفى الموسوي.png",
     "مصطفى الموسوي": "مصطفى الموسوي.png",
     "مصطفى الموسوي.png": "مصطفى الموسوي.png",
@@ -223,6 +243,7 @@ __all__ = [
     "BANNED_CAPTION_CLAIM_PATTERNS",
     "BILINGUAL_ENTITY_ANCHORS",
     "CANONICAL_AR_SCRIPT_REPLACEMENTS",
+    "CANONICAL_EN_PROPER_NOUNS",
     "CANONICAL_PRIMARY_TITLE_AR",
     "CANONICAL_SCRIPT_FILENAME",
     "CHANNEL_HANDLE",
@@ -233,6 +254,7 @@ __all__ = [
     "EPISODE_ID",
     "EPISODE_SLUG",
     "FIXED_FUTURE_PROMISE_PATTERNS",
+    "FORBIDDEN_EN_PROPER_NOUN_VARIANTS",
     "LOCALIZED_DESCRIPTION_EN",
     "LOCALIZED_HASHTAGS_EN",
     "LOCALIZED_SOURCES_EN",
