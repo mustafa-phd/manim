@@ -1664,11 +1664,21 @@ def main(argv=None):
     a.add_argument("--max-cpl", type=int, default=42)
     a.add_argument("--max-cps", type=float, default=17.0, help="Maximum characters per second (default: 17.0)")
     a.add_argument("--shot-cuts", default=None, help="Optional shot-cut timestamps (JSON file path or comma-separated seconds)")
+    a.add_argument(
+        "--episode",
+        default=None,
+        help="Optional episode slug or directory to auto-load shot cuts when --shot-cuts is omitted",
+    )
     a.add_argument("--no-rtl-marks", action="store_true", help="Disable automatic RTL directional mark injection/checking")
     args = a.parse_args(argv)
 
     require_rtl = not args.no_rtl_marks
     cuts = parse_shot_cuts_arg(args.shot_cuts) if args.shot_cuts else None
+    if cuts is None and args.episode:
+        from pipeline.shot_discovery import extract_episode_shot_cuts
+
+        ep_cuts = extract_episode_shot_cuts(args.episode)
+        cuts = ep_cuts if ep_cuts else None
     if args.validate:
         cues, problems = validate_file(
             args.validate,

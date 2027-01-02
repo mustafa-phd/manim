@@ -15,7 +15,7 @@
   },
   "youtube_end_screen": {
     "enabled": true,
-    "window_seconds_before_end": 11,
+    "window_seconds_before_end": 9,
     "elements": [
       {
         "type": "video",
@@ -222,8 +222,8 @@
   "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:36 National Cloud\n04:31 The Math\n07:07 2025 Budget\n09:39 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:41 Ministry Structure\n18:26 Research Authority Crisis\n20:11 Transaction Test\n22:54 Power Struggle\n24:12 Ministry Supporters\n25:28 GTMI 2025 Index\n27:13 Three Practical Tests",
   "captions_sync": {
     "ok": true,
-    "ar_cue_count": 518,
-    "en_cue_count": 518,
+    "ar_cue_count": 517,
+    "en_cue_count": 517,
     "first_timestamp": "00:00:00,000",
     "last_timestamp": "00:29:33,023",
     "exact_timing_match": true,
@@ -246,7 +246,7 @@
       "Kind: captions",
       "Language: en"
     ],
-    "cue_count": 518
+    "cue_count": 517
   },
   "mla_audio_spec": {
     "delivery_mode": "standalone_youtube_studio_mla",
