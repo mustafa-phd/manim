@@ -75,6 +75,7 @@ from components.three_d import (
 )
 from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+from components.charts import GaugeSpec
 
 GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
 
@@ -133,13 +134,9 @@ class S102GtmiRecall(ShotScene):
             max_value=100.0,
             value_text=GTMI_2DP,
             is_percent=False,
-            radius=1.46,
             size="hero",
             color=GOLD,
-            value_size=66,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.46, value_size=66, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
         pillars = bar_chart_rtl(
@@ -201,13 +198,9 @@ class S102bCore60(ShotScene):
             max_value=100.0,
             value_text="60.48",
             is_percent=False,
-            radius=1.32,
             size="hero",
             color=SKY,
-            value_size=64,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.32, value_size=64, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         right_col, g_plinth = plinth_with_mob(g_mob, SKY, width=2.45)
         divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
@@ -228,7 +221,7 @@ class S102bCore60(ShotScene):
         )
         lead = ar_line("البنية التقنية تعمل فعلاً", 6.45, size=SIZE.card_title, color=C.SKY_TINT)
         pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
-        left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
+        left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
@@ -273,13 +266,9 @@ class S103Services64(ShotScene):
             max_value=100.0,
             value_text="63.88",
             is_percent=False,
-            radius=1.34,
             size="hero",
             color=TEAL,
-            value_size=64,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.34, value_size=64, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         right_col, g_plinth = plinth_with_mob(g_mob, TEAL, width=2.50)
         divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
@@ -300,7 +289,7 @@ class S103Services64(ShotScene):
         ic1 = _editorial_line("واجهات ومنصات تعمل فعلاً", TEAL, max_width=6.10, size=SIZE.body, color=C.CREAM)
         ic2 = _editorial_line("أعلى محور بمؤشر العراق", GOLD, max_width=6.10, size=SIZE.body, color=C.GOLD_LIGHT)
 
-        left_col = rtl_stack(comp_bars, ic1, ic2, buff=0.28, aligned_edge=RIGHT)
+        left_col = rtl_stack(comp_bars, ic1, ic2, buff=0.28)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
@@ -345,13 +334,9 @@ class S104Enablers36(ShotScene):
             max_value=100.0,
             value_text="36.31",
             is_percent=False,
-            radius=1.32,
             size="hero",
             color=VIOLET,
-            value_size=62,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.32, value_size=62, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         right_col, g_plinth = plinth_with_mob(g_mob, VIOLET, width=2.45)
         divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.85)
@@ -367,8 +352,8 @@ class S104Enablers36(ShotScene):
         e4 = _enabler_item("المهارات", TEAL)
         e5 = _enabler_item("الابتكار", CORAL)
 
-        col_r = rtl_stack(e1, e2, e3, buff=0.24, aligned_edge=RIGHT)
-        col_l = rtl_stack(e4, e5, buff=0.24, aligned_edge=RIGHT)
+        col_r = rtl_stack(e1, e2, e3, buff=0.24)
+        col_l = rtl_stack(e4, e5, buff=0.24)
         enablers_grid = rtl_row(col_r, col_l, buff=0.56, aligned_edge=UP)
 
         cal_bar = progress_bar_rtl(
@@ -382,7 +367,7 @@ class S104Enablers36(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        left_col = rtl_stack(lead, enablers_grid, cal_bar, buff=0.28, aligned_edge=RIGHT)
+        left_col = rtl_stack(lead, enablers_grid, cal_bar, buff=0.28)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
         cine(
@@ -434,13 +419,9 @@ class S105Engagement25(ShotScene):
             max_value=100.0,
             value_text="25.04",
             is_percent=False,
-            radius=1.34,
             size="hero",
             color=CORAL,
-            value_size=64,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.34, value_size=64, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         right_col, g_plinth = plinth_with_mob(g_mob, CORAL, width=2.50)
         divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
@@ -460,7 +441,7 @@ class S105Engagement25(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        left_col = rtl_stack(lead, p1, p2, p3, eng_bar, buff=0.24, aligned_edge=RIGHT)
+        left_col = rtl_stack(lead, p1, p2, p3, eng_bar, buff=0.24)
         body = rtl_row(right_col, divider, left_col, buff=0.48, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
         cine(
@@ -506,8 +487,8 @@ class S106CoreAndTotal(ShotScene):
         plinth = plinth_3d(4.10, GOLD, height=0.14, depth=0.44, fill_opacity=0.86, tilt_deg=(14, -18)).next_to(towers, DOWN, buff=0.05)
         n_core = bignum(f"{core_avg:.1f}", size=42, color=C.TEAL_LIGHT, bg=C.BG).next_to(t_core, UP, buff=0.12)
         n_total = bignum(GTMI_2DP, size=44, color=C.GOLD_LIGHT, bg=C.BG).next_to(t_total, UP, buff=0.12)
-        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=2.18, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_core)
-        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=2.18, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_total)
+        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=2.18, alignment="CENTER", ).next_to(plinth, DOWN, buff=0.16).match_x(t_core)
+        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=2.18, alignment="CENTER", ).next_to(plinth, DOWN, buff=0.16).match_x(t_total)
         drag_line = DashedLine(
             [float(t_core.get_left()[0]) - 0.08, float(t_total.get_top()[1]), 0.0],
             [float(t_total.get_right()[0]) + 0.08, float(t_total.get_top()[1]), 0.0],
@@ -519,10 +500,10 @@ class S106CoreAndTotal(ShotScene):
 
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
 
-        strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT")
+        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT")
+        weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.25, alignment="RIGHT")
+        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT")
         half_bar = progress_bar_rtl(
             "أقل من النصف",
             GTMI_IRAQ_SCORE / 100.0,
@@ -535,7 +516,7 @@ class S106CoreAndTotal(ShotScene):
             label_weight="Regular",
         )
         h_rule = _divider(color=C.BORDER, width=5.25, orientation="h", stroke_width=1.4, opacity=0.85)
-        left_col = rtl_stack(strong_hdr, strong_sub, h_rule, weak_hdr, weak_sub, half_bar, buff=0.22, aligned_edge=RIGHT)
+        left_col = rtl_stack(strong_hdr, strong_sub, h_rule, weak_hdr, weak_sub, half_bar, buff=0.22)
 
         body = rtl_row(right_stage, divider, left_col, buff=0.48)
         g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
@@ -583,13 +564,9 @@ class S107RealProblem(ShotScene):
             max_value=100.0,
             value_text="30.7",
             is_percent=False,
-            radius=1.24,
             size="hero",
             color=CORAL,
-            value_size=54,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.24, value_size=54, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         diag_body = ar_body_line(
             "الممكنات والمشاركة هما الفجوة",
@@ -598,7 +575,6 @@ class S107RealProblem(ShotScene):
             color=C.CREAM,
             max_width=5.20,
             alignment="CENTER",
-            strict_single_line=True,
         )
         right_diag = centered_stack(diag_title, gap_gauge, diag_body, buff=0.20)
 
@@ -692,7 +668,7 @@ class S108SaudiJordan(ShotScene):
             unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
             top = rtl_row(plus_grp, unit, buff=0.22, aligned_edge=DOWN)
             lbl = ar_body_line(label, size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
-            return plus_grp, rtl_stack(top, lbl, buff=0.10, aligned_edge=RIGHT)
+            return plus_grp, rtl_stack(top, lbl, buff=0.10)
 
         saudi_plus, saudi_gap = _gap_counter("53.22", "فارق السعودية", C.GREEN_TINT)
         jordan_plus, jordan_gap = _gap_counter("44.98", "فارق الأردن", C.SKY_TINT)
@@ -761,7 +737,6 @@ class S109JordanOneEntity(ShotScene):
             new_sub2,
             trc_caveat,
             buff=0.20,
-            aligned_edge=RIGHT,
         )
         return left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat)
 
@@ -829,13 +804,9 @@ class S110Benchmark(ShotScene):
             max_value=100.0,
             value_text=GTMI_2DP,
             is_percent=False,
-            radius=1.48,
             size="hero",
             color=GOLD,
-            value_size=64,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
+            spec=GaugeSpec(radius=1.48, value_size=64, value_weight="Bold", label_size=SIZE.body, label_weight="Regular"),
         )
         right_col, g_plinth = plinth_with_mob(g_mob, GOLD, width=2.75)
         divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.85)
@@ -845,7 +816,7 @@ class S110Benchmark(ShotScene):
         t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=C.CREAM)
         t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=C.CREAM)
         tests_div = fitted_rule([tests_hdr, t1, t2, t3], color=GOLD, stroke_width=1.4, opacity=0.85)
-        tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
+        tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)
         cine(

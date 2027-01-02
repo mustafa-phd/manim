@@ -29,7 +29,7 @@ from pathlib import Path
 from components.tokens import (
     C,
     WCAG_AA_LARGE,
-    _manim,
+    manim_mod,
     alpha_composite_hex,
     atomic_save_image,
     contrast_ratio,
@@ -88,21 +88,21 @@ _LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
 _LOGO_ORBIT_START_THETA_RAD = math.radians(26.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
-_LOGO_ORBIT_START_X = round(
+LOGO_ORBIT_START_X = round(
     _LOGO_ORBIT_CX
     + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT
     - _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT,
     2,
 )
-_LOGO_ORBIT_START_Y = round(
+LOGO_ORBIT_START_Y = round(
     _LOGO_ORBIT_CY
     + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT
     + _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT,
     2,
 )
-_LOGO_ORBIT_PERIOD_SEC = 6.0
-_DX0 = _LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
-_DY0 = _LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
+LOGO_ORBIT_PERIOD_SEC = 6.0
+_DX0 = LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
+_DY0 = LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
 _LOGO_ORBIT_THETA0 = math.atan2(
     (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
     (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
@@ -405,7 +405,7 @@ def load_icon_svg_text(
 
 def _svg_text_to_mobject(svg_text: str):
     """Canonical temp-file loader turning sanitized SVG markup into a Manim `SVGMobject`."""
-    m = _manim()
+    m = manim_mod()
     tmp_svg_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -444,7 +444,7 @@ def _mobject_color_hex(color_obj) -> str:
     return str(color_obj).upper()
 
 
-def _harmonious_secondary_color(primary_hex: str, bg_hex: str) -> str:
+def harmonious_secondary_color(primary_hex: str, bg_hex: str) -> str:
     """Compute a harmonious same-hue tonal tint of `primary_hex` guaranteed >= 3.0:1 on `bg_hex`.
 
     Avoids clashing hue pairs (e.g. coral + muddy brown or teal + blinding cream) while
@@ -478,11 +478,11 @@ def _resolve_icon_colors(
         safe_primary = eff_color
 
     eff_bg = C.BG if bg is None else bg
-    effective_sec = _harmonious_secondary_color(safe_primary, eff_bg) if (secondary_color is None and duotone) else secondary_color
+    effective_sec = harmonious_secondary_color(safe_primary, eff_bg) if (secondary_color is None and duotone) else secondary_color
     sec_op = max(0.0, min(1.0, float(secondary_opacity)))
     if effective_sec is not None and bg is not None and enforce_wcag:
         if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
-            effective_sec = _harmonious_secondary_color(safe_primary, bg)
+            effective_sec = harmonious_secondary_color(safe_primary, bg)
             sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
     return safe_primary, effective_sec, sec_op
 
@@ -504,7 +504,7 @@ def _apply_icon_layer_fills(
         else:
             layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
     if bg is not None and enforce_wcag:
-        fallback_sec = _harmonious_secondary_color(safe_primary, bg)
+        fallback_sec = harmonious_secondary_color(safe_primary, bg)
         if contrast_ratio(fallback_sec, bg) < WCAG_AA_LARGE:
             fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
         for layer in layers:
@@ -696,7 +696,7 @@ def load_product_logo(
     else:
         with safe_open_image(path, apply_exif_transpose=False):
             pass
-        mob = _manim().ImageMobject(str(path))
+        mob = manim_mod().ImageMobject(str(path))
     mob.scale_to_fit_height(float(height))
     mob._is_adapted_icon = True
     return mob
@@ -712,7 +712,7 @@ def brand_lockup(
     min_height: float = 0.42,
 ):
     """Align an uncircled product/brand logo at `~1.33x` label height on the exact horizontal centerline."""
-    m = _manim()
+    m = manim_mod()
     target_h = paired_icon_height(label, scale=scale_ratio, min_height=min_height)
     logo.scale_to_fit_height(target_h)
     if rtl:
@@ -951,7 +951,7 @@ def _load_flat_logo_svg(svg_path=None):
         svg_text = sanitize_svg_markup(raw_bytes.decode("utf-8"), reject_dtd=True)
         flat_text = _strip_svg_gradients(svg_text)
         _atomic_write_text(flat_svg, flat_text, encoding="utf-8")
-    return _manim().SVGMobject(str(flat_svg))
+    return manim_mod().SVGMobject(str(flat_svg))
 
 
 def _rasterize_logo_png():
@@ -984,7 +984,7 @@ def _rasterize_logo_png():
             raw_png.unlink(missing_ok=True)
 
 
-def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
+def split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
     """Split assets/brand/logo_nobg.svg into 4 standalone SVGs (back, emblem, front, satellite) preserving masks."""
     svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     ET.register_namespace("", "http://www.w3.org/2000/svg")
@@ -1091,12 +1091,12 @@ def _load_cached_logo_layers(paths: dict[str, Path], layers_meta: Path) -> dict 
     return None
 
 
-def _rasterize_logo_layers() -> dict | None:
+def rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 4 aligned transparent PNG layers of assets/brand/logo_nobg.svg."""
     if not LOGO_SVG.exists():
         return None
     svg_bytes = LOGO_SVG.read_bytes()
-    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
+    layers_svg = split_logo_svg_layers(svg_bytes.decode("utf-8"))
     if layers_svg is None:
         return None
     back_svg, emblem_svg, front_svg, sat_svg = layers_svg
@@ -1186,10 +1186,10 @@ def _attach_logo_satellite_orbit(
     sat,
     meta: dict,
     *,
-    period: float = _LOGO_ORBIT_PERIOD_SEC,
+    period: float = LOGO_ORBIT_PERIOD_SEC,
 ):
     """Attach a continuous occluded elliptical orbital updater to the channel logo's companion Farqad beacon."""
-    m = _manim()
+    m = manim_mod()
     crop_box = meta["crop_box"]
     render_size = float(meta["render_size"])
     svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
@@ -1243,8 +1243,8 @@ def _attach_logo_satellite_orbit(
 
 def header(chip_text=None, *, animated: bool = True):
     """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg."""
-    m = _manim()
-    layers = _rasterize_logo_layers() if animated else None
+    m = manim_mod()
+    layers = rasterize_logo_layers() if animated else None
     if layers is not None:
         back_arc = m.ImageMobject(str(layers["back_arc"]))
         front_arc = m.ImageMobject(str(layers["front_arc"]))

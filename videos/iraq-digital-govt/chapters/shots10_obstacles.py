@@ -72,7 +72,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_body_line, ar_numeric_expr
-from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, bignum, build_inline_metric_unit, fit_arabic_text
+from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, build_inline_metric_unit
 from components.charts import animate_speedometer_gauge, gauge_rtl
 from components.icons import brand_lockup, load_brand_icon, load_icon, load_product_logo
 from components.layout import (
@@ -84,7 +84,7 @@ from components.layout import (
 )
 from components.realmedia import bg, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
-    _pulse_seq,
+    pulse_seq,
     attach_fg_float,
     attach_fg_flow_packets,
     attach_fg_pulse,
@@ -96,244 +96,10 @@ from components.three_d import server_rack, bank_card_3d, block_3d, dossier_3d, 
 from components.tokens import (
     C,
     EASE,
-    MIN_FONT_SIZE,
     SIZE,
-    fit_box_with_font_tracking,
-    scale_with_font_tracking,
-    ui_color as _ui_color,
 )
-
-BANK_CARD_ASPECT_RATIO = 85.60 / 53.98   # ISO/IEC 7810 ID-1 (~1.586:1)
-BROWSER_SCREEN_ASPECT_RATIO = 16.0 / 10.0  # 16:10 desktop browser viewport (1.6:1)
-
-
-def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
-    """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
-    chip_grp = None
-    if show_chip:
-        cw, ch = eff_w * 0.145, eff_h * 0.185
-        chip_rect = RoundedRectangle(
-            corner_radius=ch * 0.18, width=cw, height=ch,
-            fill_color=C.GOLD, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.3,
-        )
-        chip_h = Line(LEFT * (cw * 0.42), RIGHT * (cw * 0.42), color=C.BG_DEEP, stroke_width=1.2)
-        chip_v1 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(LEFT * (cw * 0.16))
-        chip_v2 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(RIGHT * (cw * 0.16))
-        chip_grp = VGroup(chip_rect, chip_h, chip_v1, chip_v2).move_to(
-            [float(body.get_right()[0]) - eff_w * 0.18, float(body.get_center()[1]) + eff_h * 0.04, 0.0]
-        )
-
-    contactless = None
-    if show_contactless:
-        contactless = VGroup(
-            *[
-                Arc(
-                    radius=eff_h * (0.060 + idx * 0.045), start_angle=-0.65, angle=1.30,
-                    color=C.CREAM, stroke_width=1.7, stroke_opacity=0.92 - idx * 0.06,
-                )
-                for idx in range(3)
-            ]
-        ).move_to([float(body.get_left()[0]) + eff_w * 0.16, float(body.get_center()[1]) + eff_h * 0.04, 0.0])
-    return chip_grp, contactless
-
-
-def bank_card_mockup(
-    *,
-    width: float | None = 3.80,
-    height: float | None = None,
-    accent: str = C.GOLD,
-    card_color: str = C.SURFACE_ELEVATED,
-    brand_text: str | None = None,
-    holder_text: str | None = None,
-    number_text: str | None = None,
-    show_chip: bool = True,
-    show_contactless: bool = True,
-    show_stripe: bool = False,
-    bg: str = C.BG,
-):
-    """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
-    if height is not None and width is None:
-        eff_h = max(0.90, float(height))
-        eff_w = eff_h * BANK_CARD_ASPECT_RATIO
-    else:
-        eff_w = max(1.40, float(width if width is not None else 3.80))
-        eff_h = eff_w / BANK_CARD_ASPECT_RATIO
-
-    safe_accent = _ui_color(accent, bg)
-    corner_r = eff_h * 0.085
-    drop_shadow = RoundedRectangle(
-        corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
-        fill_color=C.SHADOW, fill_opacity=0.45, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
-    ).shift(RIGHT * 0.08 + DOWN * 0.09)
-    body = RoundedRectangle(
-        corner_radius=corner_r, width=eff_w, height=eff_h,
-        fill_color=card_color, fill_opacity=0.96, stroke_color=safe_accent, stroke_width=2.6,
-    )
-    accent_band = RoundedRectangle(
-        corner_radius=0.02, width=eff_w * 0.90, height=eff_h * 0.045,
-        fill_color=safe_accent, fill_opacity=0.88, stroke_width=0,
-    ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
-
-    parts: list = [drop_shadow, body, accent_band]
-    if show_stripe:
-        parts.append(
-            Rectangle(width=eff_w * 0.99, height=eff_h * 0.18, fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0)
-            .move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
-        )
-
-    chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
-    parts.extend(item for item in (chip_grp, contactless) if item is not None)
-
-    brand_mob = number_mob = holder_mob = None
-    if brand_text:
-        brand_mob = fit_arabic_text(
-            str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
-        ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
-        parts.append(brand_mob)
-    if number_text:
-        number_mob = bignum(str(number_text), size=MIN_FONT_SIZE, color=C.TEXT, bg=card_color, weight="NORMAL")
-        max_num_w = eff_w * 0.80
-        cur_num_w = float(number_mob.width)
-        if cur_num_w > max_num_w and cur_num_w > 1e-6:
-            scale_with_font_tracking(number_mob, max_num_w / cur_num_w, base_font_size=MIN_FONT_SIZE)
-        number_mob.move_to([0.0, float(body.get_center()[1]) - eff_h * 0.16, 0.0])
-        parts.append(number_mob)
-    if holder_text:
-        holder_mob = fit_arabic_text(
-            str(holder_text), max_width=eff_w * 0.78, size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=card_color,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
-        ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
-        parts.append(holder_mob)
-
-    card = Group(*parts)
-    card.card_body, card.drop_shadow = body, drop_shadow
-    card.chip, card.contactless = chip_grp, contactless
-    card.brand_mob, card.number_mob, card.holder_mob = brand_mob, number_mob, holder_mob
-    card.card_width, card.card_height, card.aspect_ratio = eff_w, eff_h, eff_w / eff_h
-    return card
-
-
-def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, show_url_bar: bool, url_text: str | None):
-    """Build the top browser toolbar, traffic-light controls, and optional URL bar."""
-    chrome_h = max(0.32, eff_h * 0.12)
-    chrome_bar = Rectangle(
-        width=eff_w - 0.06, height=chrome_h,
-        fill_color=C.SURFACE_DEEP, fill_opacity=0.0, stroke_width=0,
-    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
-    chrome_div = divider(color=C.CREAM, width=eff_w - 0.06, stroke_width=1.4, opacity=0.85).move_to(
-        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
-    )
-    parts: list = [chrome_bar, chrome_div]
-    chrome_mobs: list = [chrome_bar, chrome_div]
-
-    if show_controls:
-        dot_r = min(0.055, chrome_h * 0.16)
-        ctrl_dots = VGroup(
-            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
-            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
-            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
-        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
-            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
-        )
-        parts.append(ctrl_dots)
-        chrome_mobs.append(ctrl_dots)
-
-    url_bar = url_mob = None
-    if show_url_bar:
-        url_w, url_h = eff_w * 0.62, chrome_h * 0.56
-        url_bar = RoundedRectangle(
-            corner_radius=url_h / 2.0, width=url_w, height=url_h,
-            fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.4, stroke_opacity=0.78,
-        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
-        parts.append(url_bar)
-        chrome_mobs.append(url_bar)
-        if url_text:
-            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
-            fit_box_with_font_tracking(
-                url_mob, max_width=url_w * 0.86, max_height=url_h * 0.72, base_font_size=MIN_FONT_SIZE,
-            )
-            url_mob.move_to(url_bar.get_center())
-            parts.append(url_mob)
-    return chrome_h, chrome_bar, url_bar, url_mob, parts, chrome_mobs
-
-
-def _browser_viewport(chrome_bar, eff_w: float, eff_h: float, chrome_h: float, title_text: str | None, content_mob):
-    """Build the browser viewport rectangle and fit optional title + content inside it."""
-    vp_w = eff_w - 0.16
-    vp_h = max(0.80, eff_h - chrome_h - 0.18)
-    viewport = Rectangle(
-        width=vp_w, height=vp_h,
-        fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.2, stroke_opacity=0.75,
-    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
-
-    title_mob = None
-    inner_items: list = []
-    if title_text:
-        title_mob = fit_arabic_text(
-            str(title_text), max_width=vp_w * 0.86, size=SIZE.subhead, color=C.CREAM, bg=C.BG_DEEP,
-            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="Bold",
-        )
-        inner_items.append(title_mob)
-    if content_mob is not None:
-        inner_items.append(content_mob)
-
-    inner = None
-    if inner_items:
-        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
-        fit_box_with_font_tracking(inner, max_width=vp_w * 0.88, max_height=vp_h * 0.86)
-        inner.move_to(viewport.get_center())
-    return viewport, title_mob, inner
-
-
-def browser_screen_mockup(
-    *,
-    width: float | None = 5.60,
-    height: float | None = None,
-    accent: str = C.TEAL,
-    url_text: str | None = None,
-    title_text: str | None = None,
-    content_mob=None,
-    show_controls: bool = True,
-    show_url_bar: bool = True,
-    bg: str = C.BG,
-):
-    """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
-    if height is not None and width is None:
-        eff_h = max(1.60, float(height))
-        eff_w = eff_h * BROWSER_SCREEN_ASPECT_RATIO
-    else:
-        eff_w = max(2.40, float(width if width is not None else 5.60))
-        eff_h = eff_w / BROWSER_SCREEN_ASPECT_RATIO
-
-    safe_accent = _ui_color(accent, bg)
-    corner_r = min(0.18, eff_h * 0.045)
-    drop_shadow = RoundedRectangle(
-        corner_radius=corner_r + 0.02, width=eff_w + 0.08, height=eff_h + 0.08,
-        fill_color=C.SHADOW, fill_opacity=0.46, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88,
-    ).shift(RIGHT * 0.09 + DOWN * 0.10)
-    frame = RoundedRectangle(
-        corner_radius=corner_r, width=eff_w, height=eff_h,
-        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=safe_accent, stroke_width=2.6,
-    )
-
-    chrome_h, chrome_bar, url_bar, url_mob, bar_parts, _bar_chrome = _browser_chrome_bar(
-        frame, eff_w, eff_h, show_controls, show_url_bar, url_text,
-    )
-    viewport, title_mob, inner = _browser_viewport(chrome_bar, eff_w, eff_h, chrome_h, title_text, content_mob)
-
-    parts: list = [drop_shadow, frame, *bar_parts, viewport]
-    if inner is not None:
-        parts.append(inner)
-
-    browser = Group(*parts)
-    browser.frame, browser.drop_shadow = frame, drop_shadow
-    browser.chrome_bar, browser.url_bar = chrome_bar, url_bar
-    browser.viewport, browser.screen = viewport, viewport
-    browser.url_mob, browser.title_mob, browser.content_mob = url_mob, title_mob, content_mob
-    browser.screen_width, browser.screen_height, browser.aspect_ratio = eff_w, eff_h, eff_w / eff_h
-    return browser
-
+from components.cards import PhoneSpec, bank_card_mockup, browser_screen_mockup
+from components.charts import GaugeSpec
 
 def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
     """Spinning 4-blade cooling fan mobject."""
@@ -378,7 +144,6 @@ def _s80_blocked_brand_row(brand: str, icon_name: str, brand_color: str) -> VGro
         color=C.CREAM,
         max_width=2.4,
         alignment="LEFT",
-        strict_single_line=True,
         allow_latin=True,
     )
     b_logo = load_brand_icon(icon_name, brand_color, bg=C.PANEL_SURFACE)
@@ -412,22 +177,12 @@ class S77AppBreaksDayOne(ShotScene):
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
         phone_ui = smartphone_mockup(
-            width=2.48,
-            height=4.80,
             accent=CORAL,
-            status_color=CORAL,
             badge_text="انقطاع",
             title_text="فشل",
             sub_text=None,
             icon_name="wifi-off",
-            show_qr=False,
-            show_chip=False,
-            show_bars=True,
-            bar_values=((0.42, CORAL), (0.18, C.BORDER)),
-            show_scan_arc=True,
-            show_status_chrome=True,
-            badge_size=38,
-            title_size=34,
+            spec=PhoneSpec(width=2.48, height=4.80, status_color=CORAL, show_qr=False, show_chip=False, show_bars=True, bar_values=((0.42, CORAL), (0.18, C.BORDER)), show_scan_arc=True, show_status_chrome=True, badge_size=38, title_size=34),
         )
 
         # LEFT (Secondary): Stalled Upload Telemetry + Narrative + Wide Progress Bar + standalone documentary inset
@@ -437,7 +192,6 @@ class S77AppBreaksDayOne(ShotScene):
             color=C.CORAL_TINT,
             max_width=7.40,
             alignment="RIGHT",
-            strict_single_line=True,
         )
         body_txt = ar_paragraph(
             "ترفع مستمسكاتك فينقطع\nالاتصال بمنتصف المعاملة",
@@ -485,21 +239,27 @@ class S78ThreeObstacles(ShotScene):
     @staticmethod
     def _build_obstacle_gauges():
         net_gauge = speedometer_gauge(
-            22, None, value_text="ضعيف", is_percent=False, radius=1.08, size="compact", color=CORAL, value_size=32,
+            22,
+            None,
+            value_text="ضعيف",
+            is_percent=False,
+            size="compact",
+            color=CORAL,
+            spec=GaugeSpec(radius=1.08, value_size=32),
         )
         net_gauge.value_mob.set_color(C.CORAL_TINT)
-        net_head = ar_title("الإنترنت", size=SIZE.card_title, color=C.CORAL_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        net_head = ar_title("الإنترنت", size=SIZE.card_title, color=C.CORAL_TINT, max_width=3.6, alignment="CENTER")
         net_sub = ar_body_line("اتصال متقطع", size=SIZE.body, color=C.CREAM, max_width=3.6, alignment="CENTER")
 
         sys_visual, rack_r, broken_link, x_mark = _s78_disconnected_racks()
-        sys_head = ar_title("الأنظمة", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        sys_head = ar_title("الأنظمة", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER")
         sys_sub = ar_body_line("دوائر منفصلة", size=SIZE.body, color=C.CREAM, max_width=3.6, alignment="CENTER")
 
         train_ring = gauge_rtl(
             26, None, max_value=100.0, value_text="محدود", is_percent=False, radius=1.14, color=GOLD, value_size=32, tilt_deg=14,
         )
         train_ring.value_mob.set_color(C.GOLD_LIGHT)
-        train_head = ar_title("التدريب", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        train_head = ar_title("التدريب", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER")
         train_sub = ar_body_line("تأهيل غير مكتمل", size=SIZE.body, color=C.CREAM, max_width=3.6, alignment="CENTER")
         return (
             (net_gauge, net_head, net_sub),
@@ -574,23 +334,13 @@ class S79ElectronicThenPaper(ShotScene):
 
         # RIGHT: Unified tall ~9:19.5 Digital Smartphone Node (إلكتروني أولاً) — height balanced with 3D dossier
         phone_node = smartphone_mockup(
-            width=1.66,
-            height=3.32,
             accent=TEAL,
-            status_color=TEAL,
             title_text="معاملة",
             sub_text=None,
-            title_size=40,
             icon_name=None,
-            show_bio_header=False,
-            show_qr=False,
-            show_chip=False,
-            show_bars=True,
-            bar_values=((0.78, TEAL), (0.45, GOLD)),
-            show_scan_arc=False,
-            show_status_chrome=True,
+            spec=PhoneSpec(width=1.66, height=3.32, status_color=TEAL, title_size=40, show_bio_header=False, show_qr=False, show_chip=False, show_bars=True, bar_values=((0.78, TEAL), (0.45, GOLD)), show_scan_arc=False, show_status_chrome=True),
         )
-        r_head = ar_title("إلكتروني أولاً", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.8, alignment="CENTER", strict_single_line=True)
+        r_head = ar_title("إلكتروني أولاً", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.8, alignment="CENTER")
         r_sub = ar_body_line("رفع بالموبايل", size=SIZE.body, color=C.CREAM, max_width=3.6, alignment="CENTER")
         r_txt = Group(r_head, r_sub).arrange(DOWN, buff=0.16)
         right_unit = Group(phone_node, r_txt).arrange(DOWN, buff=0.20)
@@ -624,7 +374,7 @@ class S79ElectronicThenPaper(ShotScene):
         stamp_mark.next_to(paper_dossier, DOWN, buff=-0.46).align_to(paper_dossier, LEFT)
         paper_stack_3d = Group(paper_dossier, stamp_mark)
         frame_3d_safe(paper_stack_3d)
-        l_head = ar_title("يعود للورق", size=SIZE.card_title, color=C.CORAL_TINT, max_width=3.85, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("يعود للورق", size=SIZE.card_title, color=C.CORAL_TINT, max_width=3.85, alignment="CENTER")
         l_sub = ar_body_line("ازدواجية العمل", size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         l_txt = Group(l_head, l_sub).arrange(DOWN, buff=0.16)
         left_unit = Group(paper_stack_3d, l_txt).arrange(DOWN, buff=0.20)
@@ -656,20 +406,20 @@ class S80GatewaysUnavailable(ShotScene):
 
     @staticmethod
     def _build_gateway_columns():
-        r_title = ar_title("البوابات العالمية", size=SIZE.card_title, color=C.CORAL_TINT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_title = ar_title("البوابات العالمية", size=SIZE.card_title, color=C.CORAL_TINT, max_width=4.8, alignment="RIGHT")
         stripe_row = _s80_blocked_brand_row("Stripe", "stripe-s", C.BRAND_STRIPE)
         paypal_row = _s80_blocked_brand_row("PayPal", "paypal", C.BRAND_PAYPAL)
         global_cards = VGroup(stripe_row, paypal_row).arrange(DOWN, buff=0.26)
-        r_status = ar_body_line("غير مدعومة بالعراق", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_status = ar_body_line("غير مدعومة بالعراق", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=4.8, alignment="RIGHT")
 
-        l_title = ar_title("البوابات المحلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_title = ar_title("البوابات المحلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT")
         pos_card = bank_card_3d(
             width=2.82, card_color=C.PANEL_SURFACE, accent=TEAL, chip_color=GOLD, stripe_color=TEAL,
             show_chip=True, show_digits=True, tilt_deg=(14, -20), bg=C.PANEL_DARK,
         )
-        l_item1 = ar_body_line("تعمل بعمولة بيع", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_item2 = ar_body_line("مرخصة محلياً", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_items = rtl_stack(l_item1, l_item2, buff=0.16, aligned_edge=RIGHT)
+        l_item1 = ar_body_line("تعمل بعمولة بيع", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.6, alignment="RIGHT")
+        l_item2 = ar_body_line("مرخصة محلياً", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT")
+        l_items = rtl_stack(l_item1, l_item2, buff=0.16)
         return (r_title, stripe_row, paypal_row, global_cards, r_status), (l_title, pos_card, l_items)
 
     def construct(self):
@@ -729,7 +479,7 @@ class S81QiGatewayFees(ShotScene):
 
     @staticmethod
     def _build_qi_terminal():
-        r_head_lbl = ar_title("الدفع بواسطة كي", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.15, alignment="RIGHT", strict_single_line=True)
+        r_head_lbl = ar_title("الدفع بواسطة كي", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.15, alignment="RIGHT")
         r_head = brand_lockup(load_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.18)
         qi_card = bank_card_3d(
             width=2.55, card_color=C.PANEL_SURFACE, accent=GOLD, chip_color=GOLD, stripe_color=TEAL,
@@ -739,14 +489,14 @@ class S81QiGatewayFees(ShotScene):
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.4, opacity=0.85)
         rate1 = ar_body_line(
             f"محلي: {ar_numeric_expr(EPISODE_FACTS.qi_local_commission_pct)}",
-            size=SIZE.body, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
+            size=SIZE.body, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", weight="NORMAL",
         )
         intl_range = f"{ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)} إلى {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}"
         rate2 = ar_body_line(
             f"دولي: {intl_range}",
-            size=SIZE.body, color=C.CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
+            size=SIZE.body, color=C.CREAM, max_width=col_w, alignment="RIGHT", weight="NORMAL",
         )
-        r_inner = rtl_stack(r_head, qi_card, r_rule, rate1, rate2, buff=0.22, aligned_edge=RIGHT)
+        r_inner = rtl_stack(r_head, qi_card, r_rule, rate1, rate2, buff=0.22)
         accent_rule = divider(color=GOLD, height=r_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         return rtl_row(accent_rule, r_inner, buff=0.26, aligned_edge=UP), qi_card, accent_rule
 
@@ -809,14 +559,14 @@ class S81bSaleEffect(ShotScene):
             "2,000", "دينار", value_size=64, unit_size=SIZE.body, value_color=GOLD, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.16
         )
         r_top = rtl_row(r_card, r_hero, buff=0.22, aligned_edge=ORIGIN)
-        r_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.8, alignment="RIGHT")
         r_bar = rtl_row(
             block_3d(4.42, 0.16, 0.12, TEAL, fill_opacity=0.92, tilt_deg=(10, 0)),
             block_3d(0.18, 0.16, 0.16, GOLD, fill_opacity=0.98, tilt_deg=(10, 0)),
             buff=0.05,
         )
-        r_rem = ar_body_line("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        right_col = rtl_stack(r_top, r_rate, r_bar, r_rem, buff=0.18, aligned_edge=RIGHT)
+        r_rem = ar_body_line("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT")
+        right_col = rtl_stack(r_top, r_rate, r_bar, r_rem, buff=0.18)
 
         # LEFT: 2,750 دينار calculator with concrete 3D international card + proportional 2.75% deduction split blocks
         l_card = bank_card_3d(width=1.85, card_color=C.PANEL_SURFACE, accent=CORAL, chip_color=GOLD, stripe_color=CORAL, tilt_deg=(12, -16), bg=C.PANEL_DARK)
@@ -824,20 +574,20 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=64, unit_size=SIZE.body, value_color=CORAL, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.16
         )
         l_top = rtl_row(l_card, l_hero, buff=0.22, aligned_edge=ORIGIN)
-        l_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}", size=SIZE.body, weight="NORMAL", color=C.CORAL_SOFT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}", size=SIZE.body, weight="NORMAL", color=C.CORAL_SOFT, max_width=4.8, alignment="RIGHT")
         l_bar = rtl_row(
             block_3d(4.36, 0.16, 0.12, TEAL, fill_opacity=0.92, tilt_deg=(10, 0)),
             block_3d(0.24, 0.16, 0.16, CORAL, fill_opacity=0.98, tilt_deg=(10, 0)),
             buff=0.05,
         )
-        l_rem = ar_body_line("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        left_col = rtl_stack(l_top, l_rate, l_bar, l_rem, buff=0.18, aligned_edge=RIGHT)
+        l_rem = ar_body_line("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT")
+        left_col = rtl_stack(l_top, l_rate, l_bar, l_rem, buff=0.18)
 
         vdiv = divider(color=C.BORDER, height=3.15, orientation="v", stroke_width=1.4, opacity=0.85)
         cols = split_columns(right_col, left_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
-        setup_lbl = ar_body_line("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True)
+        setup_lbl = ar_body_line("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT")
         setup_note = brand_lockup(load_product_logo("qi.svg"), setup_lbl, rtl=True, buff=0.22)
         footer = Group(foot_rule, setup_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
 
@@ -852,7 +602,7 @@ class S81bSaleEffect(ShotScene):
             motion=play_motion(lambda: [
                 Indicate(r_bar[1], color=GOLD, scale_factor=1.22, run_time=0.85),
                 Indicate(l_bar[1], color=CORAL, scale_factor=1.22, run_time=0.85),
-                _pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
+                pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
             ]),
             place_head=False,
             fg_motion=[*fg_pulse(right_col, base_opacity=0.88, amp=0.10, freq=1.9), *fg_pulse(left_col, base_opacity=0.88, amp=0.10, freq=1.9, phase=1.2)],
@@ -872,8 +622,8 @@ class S81cGatewayCapMiniApp(ShotScene):
         )
 
         # RIGHT: Concrete 3D Gateway Card + Cap Meter («الدفع بواسطة كي» via brand_lockup)
-        r_head = ar_title("سقف البوابة", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        r_brand_lbl = ar_body_line("الدفع بواسطة كي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.20, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("سقف البوابة", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT")
+        r_brand_lbl = ar_body_line("الدفع بواسطة كي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.20, alignment="RIGHT")
         r_brand = brand_lockup(load_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.20)
         gw_card = bank_card_3d(width=2.15, card_color=C.PANEL_SURFACE, accent=TEAL, chip_color=GOLD, stripe_color=TEAL, tilt_deg=(12, -18), bg=C.PANEL_DARK)
         cap_meter = progress_bar_rtl(
@@ -897,29 +647,20 @@ class S81cGatewayCapMiniApp(ShotScene):
 
         # LEFT: Concrete Mini-App Smartphone Visual + SuperQi flat brand_lockup (rtl=False for Latin brand)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
-        l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        l_brand_lbl = ar_body_line("SuperQi", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.20, alignment="RIGHT", strict_single_line=True, allow_latin=True)
+        l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.8, alignment="RIGHT")
+        l_brand_lbl = ar_body_line("SuperQi", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.20, alignment="RIGHT", allow_latin=True)
         l_brand = brand_lockup(load_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.20)
         mini_phone = smartphone_mockup(
-            width=0.92,
-            height=2.00,
             accent=VIOLET,
-            status_color=VIOLET,
             icon_name=None,
-            show_bio_header=False,
-            show_qr=False,
-            show_chip=False,
-            show_bars=False,
-            show_app_grid=True,
-            show_scan_arc=False,
-            show_status_chrome=False,
+            spec=PhoneSpec(width=0.92, height=2.00, status_color=VIOLET, show_bio_header=False, show_qr=False, show_chip=False, show_bars=False, show_app_grid=True, show_scan_arc=False, show_status_chrome=False),
         )
         layer_gw = block_3d(0.66, 0.15, 0.12, TEAL, fill_opacity=0.94, tilt_deg=(10, 0))
         layer_pl = block_3d(3.92, 0.15, 0.12, VIOLET, fill_opacity=0.94, tilt_deg=(10, 0))
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_body_line(f"بوابة: {ar_numeric_expr('1%')}", size=SIZE.body, color=C.CREAM, max_width=3.4, alignment="RIGHT")
         l_plat = ar_body_line(f"منصة: {mini_range}", size=SIZE.body, color=C.CREAM, max_width=3.4, alignment="RIGHT")
-        l_info = rtl_stack(l_gw, l_plat, buff=0.14, aligned_edge=RIGHT)
+        l_info = rtl_stack(l_gw, l_plat, buff=0.14)
         l_mid = rtl_row(mini_phone, l_info, buff=0.28, aligned_edge=ORIGIN)
         l_inner = Group(l_head, l_brand, l_mid, stack_bar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         left_unit = l_inner
@@ -955,8 +696,8 @@ class S81dLocal(ShotScene):
             "1,000", "دينار", value_size=68, unit_size=SIZE.body, value_color=C.TEAL_LIGHT, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.18
         )
         r_top = rtl_row(card_grp, r_hero, buff=0.22)
-        r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        r_rem = ar_body_line("يبقى 99,000 دينار", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT")
+        r_rem = ar_body_line("يبقى 99,000 دينار", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT", weight="NORMAL")
         # Proportional 1% deduction bar: dimensions=[0.048, 0.20, 0.15]
         r_bar = rtl_row(
             block_3d(4.712, 0.20, 0.12, TEAL, fill_opacity=0.90, tilt_deg=(10, 0)),
@@ -977,8 +718,8 @@ class S81dLocal(ShotScene):
             "500", "دينار", value_size=68, unit_size=SIZE.body, value_color=C.SKY_TINT, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.18
         )
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
-        l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color=C.SKY_TINT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        l_rem = ar_body_line("يبقى 99,500 دينار", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color=C.SKY_TINT, max_width=4.8, alignment="RIGHT")
+        l_rem = ar_body_line("يبقى 99,500 دينار", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT", weight="NORMAL")
         # Proportional 0.5% deduction bar: dimensions=[0.025, 0.20, 0.15]
         l_bar = rtl_row(
             block_3d(4.735, 0.20, 0.12, TEAL, fill_opacity=0.90, tilt_deg=(10, 0)),
@@ -1001,8 +742,8 @@ class S81dLocal(ShotScene):
         l_top.match_y(r_top)
         top_row = Group(r_top, l_top).align_to(vdiv, UP)
 
-        r_sub = rtl_stack(r_lbl, r_rem, r_bar, buff=0.14, aligned_edge=RIGHT)
-        l_sub = rtl_stack(l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
+        r_sub = rtl_stack(r_lbl, r_rem, r_bar, buff=0.14)
+        l_sub = rtl_stack(l_lbl, l_rem, l_bar, buff=0.14)
         r_sub.next_to(vdiv, RIGHT, buff=icon_gap).next_to(top_row, DOWN, buff=0.16, coor_mask=[0, 1, 0])
         l_sub.next_to(vdiv, LEFT, buff=icon_gap).align_to(r_sub, UP)
 
@@ -1012,11 +753,11 @@ class S81dLocal(ShotScene):
         self.divider, self.right_icon, self.left_icon = vdiv, r_top, l_top
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
-        foot_l1_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        foot_l1_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", weight="NORMAL")
         foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.22)
         foot_l2 = ar_body_line(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-            size=SIZE.body, color=C.GOLD_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
+            size=SIZE.body, color=C.GOLD_LIGHT, max_width=10.0, alignment="RIGHT", weight="NORMAL",
         )
         footer = Group(foot_rule, foot_l1, foot_l2).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
 
@@ -1031,7 +772,7 @@ class S81dLocal(ShotScene):
             return [
                 sweep_scan_line(qr_scan, run_time=1.15),
                 Indicate(chip, color=GOLD, scale_factor=1.25, run_time=0.95),
-                _pulse_seq((r_bar[1], l_bar[1]), scale=1.15, run_time=0.95),
+                pulse_seq((r_bar[1], l_bar[1]), scale=1.15, run_time=0.95),
             ]
 
         cine(
@@ -1064,13 +805,13 @@ class S81d2Small(ShotScene):
         r_top = rtl_row(shield_grp, r_hero, buff=0.28)
         r_sub = ar_body_line(
             f"جوه {EPISODE_FACTS.qi_small_ticket_threshold_ar}",
-            size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True,
+            size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT",
         )
         slider_track = divider(color=C.BORDER, width=4.4, stroke_width=2.4, opacity=0.85)
         slider_green = divider(color=GREEN, width=2.0, stroke_width=3.2, opacity=1.0).align_to(slider_track, RIGHT).match_y(slider_track)
         slider_knob = Circle(arc_center=slider_green.get_left() + RIGHT * 0.70, radius=0.14, color=GREEN, fill_color=C.CREAM, fill_opacity=1.0, stroke_width=3.0)
         slider = VGroup(slider_track, slider_green, slider_knob)
-        return rtl_stack(r_top, slider, r_sub, buff=0.24, aligned_edge=RIGHT), shield, shield_grp, slider_knob
+        return rtl_stack(r_top, slider, r_sub, buff=0.24), shield, shield_grp, slider_knob
 
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.44, tint=0.48)
@@ -1079,20 +820,20 @@ class S81d2Small(ShotScene):
 
         right_col, shield, shield_grp, slider_knob = self._build_zero_fee_shield_column()
 
-        l_head = ar_title("شروط الربط", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("شروط الربط", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.2, alignment="RIGHT")
         chk_rows = VGroup(
             *[
-                ar_body_line(item_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+                ar_body_line(item_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT")
                 for item_txt in ("موقع إلكتروني", "سياسة إرجاع", "تحقق ثلاثي")
             ]
         ).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
+        left_col = rtl_stack(l_head, chk_rows, buff=0.36)
 
         vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         top_row = split_columns(right_col, left_col, buff=0.56, min_divider_buff=0.45, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
-        qi_tag_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT", strict_single_line=True)
+        qi_tag_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT")
         qi_tag = brand_lockup(load_product_logo("qi.svg"), qi_tag_txt, rtl=True, buff=0.18)
         footer = Group(foot_rule, qi_tag).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
 
@@ -1112,7 +853,7 @@ class S81d2Small(ShotScene):
                 (lambda: slider_knob.animate.shift(LEFT * 0.55), {"run_time": 0.45}),
             ),
             place_head=False,
-            fg_motion=[("pulse", slider_knob, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.1, "scale_amp": 0.05})],
+            fg_motion=fg_pulse(slider_knob, base_opacity=0.90, amp=0.08, freq=2.1, scale_amp=0.05),
         )
 
 
@@ -1136,9 +877,9 @@ class S81eQiMerchantChannels(ShotScene):
             ).arrange_in_grid(rows=2, cols=2, buff=0.11).match_x(q_frame).match_y(q_frame)
             return VGroup(q_frame, q_grid)
         return smartphone_mockup(
-            width=0.70, height=1.50, accent=accent, status_color=accent, icon_name=None, show_bio_header=False,
-            show_qr=True, show_chip=True, show_bars=True, bar_values=((0.84, accent), (0.58, GOLD)),
-            show_scan_arc=False, show_status_chrome=False,
+            accent=accent,
+            icon_name=None,
+            spec=PhoneSpec(width=0.70, height=1.50, status_color=accent, show_bio_header=False, show_qr=True, show_chip=True, show_bars=True, bar_values=((0.84, accent), (0.58, GOLD)), show_scan_arc=False, show_status_chrome=False),
         )
 
     @classmethod
@@ -1153,7 +894,7 @@ class S81eQiMerchantChannels(ShotScene):
         device_kind: str,
         allow_latin: bool = False,
     ) -> tuple[Group, VMobject]:
-        h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.35, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+        h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.35, alignment="RIGHT", allow_latin=allow_latin)
         brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=True, buff=0.20)
         dev_mob = cls._channel_device(device_kind, accent)
 
@@ -1163,7 +904,7 @@ class S81eQiMerchantChannels(ShotScene):
         fill.align_to(track, RIGHT).match_y(track)
         bar_grp = VGroup(track, fill)
 
-        txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.12, aligned_edge=RIGHT)
+        txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.12)
         bar_grp.align_to(txt_and_bar, RIGHT)
         dev_slot = Rectangle(width=1.08, height=1.28, fill_opacity=0, stroke_opacity=0)
         dev_mob.match_x(dev_slot).match_y(dev_slot)
@@ -1173,10 +914,10 @@ class S81eQiMerchantChannels(ShotScene):
         right_cell = Group(brand_slot, right_inner)
 
         rate_mobs = [
-            ar_body_line(txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+            ar_body_line(txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.65, alignment="RIGHT")
             for txt in rate_lines
         ]
-        rate_inner = rtl_stack(*rate_mobs, buff=0.08, aligned_edge=RIGHT)
+        rate_inner = rtl_stack(*rate_mobs, buff=0.08)
         rate_slot = Rectangle(width=4.65, height=1.04, fill_opacity=0, stroke_opacity=0)
         rate_inner.align_to(rate_slot, RIGHT).match_y(rate_slot)
         left_cell = Group(rate_slot, rate_inner)
@@ -1197,7 +938,7 @@ class S81eQiMerchantChannels(ShotScene):
 
         h1 = divider(color=GOLD, width=11.15, stroke_width=1.8, opacity=0.85)
         h2 = divider(color=GOLD, width=11.15, stroke_width=1.8, opacity=0.85)
-        table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14, aligned_edge=RIGHT)
+        table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14)
         grid.place_in_body(table, header_mob=hdr, gap=0.18, fill_safe_width=True)
 
         cine(
@@ -1213,10 +954,10 @@ class S82EcommerceSystem(ShotScene):
 
     @staticmethod
     def _build_storefront_and_reg_rows():
-        plat_title = ar_title("منصة التاجر", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.30, alignment="RIGHT", strict_single_line=True)
+        plat_title = ar_title("منصة التاجر", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.30, alignment="RIGHT")
         plat_ic = load_icon("shop", height=0.44, color=C.GOLD_LIGHT, bg=C.PANEL_DARK)
         plat_hdr = rtl_row(plat_ic, plat_title, buff=0.16, aligned_edge=ORIGIN)
-        plat_sub = ar_body_line("نظام رقم 4 لسنة 2025", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.30, alignment="RIGHT", strict_single_line=True)
+        plat_sub = ar_body_line("نظام رقم 4 لسنة 2025", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.30, alignment="RIGHT")
 
         tiles = Group(*[
             Group(
@@ -1240,9 +981,9 @@ class S82EcommerceSystem(ShotScene):
         reg_rows = VGroup()
         reg_colors = []
         for title_txt, desc_txt, border_col, txt_col in mod_specs:
-            t_mob = ar_title(title_txt, size=SIZE.card_title, color=txt_col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
-            d_mob = ar_body_line(desc_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
-            row_txt = rtl_stack(t_mob, d_mob, buff=0.18, aligned_edge=RIGHT)
+            t_mob = ar_title(title_txt, size=SIZE.card_title, color=txt_col, max_width=4.4, alignment="RIGHT")
+            d_mob = ar_body_line(desc_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.4, alignment="RIGHT")
+            row_txt = rtl_stack(t_mob, d_mob, buff=0.18)
             bar = divider(color=border_col, height=row_txt.height, orientation="v", stroke_width=2.6, opacity=1.0)
             reg_rows.add(rtl_row(bar, row_txt, buff=0.18))
             reg_colors.append(border_col)
@@ -1334,7 +1075,7 @@ class S83NoDisputeMechanism(ShotScene):
         r_deck = block_3d(2.38, 0.14, 0.44, C.SURFACE_ELEVATED, accent=C.GOLD_LIGHT, fill_opacity=0.96, tilt_deg=(12, 0))
         r_laptop = VGroup(VGroup(r_lid, r_screen, r_ui_stack), r_deck).arrange(DOWN, buff=0.02)
         r_model = VGroup(r_laptop, r_plinth).arrange(DOWN, buff=0.06)
-        r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER")
         r_body = ar_body_line(DISPUTE_PROTECTION_HEDGED_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         r_txt = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
 
@@ -1348,12 +1089,12 @@ class S83NoDisputeMechanism(ShotScene):
 
         l_plinth = pedestal_3d(2.50, 0.24, 0.36, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
         l_phone = smartphone_mockup(
-            width=1.02, height=2.20, accent=SKY, status_color=SKY, icon_name=None, show_bio_header=False,
-            show_qr=True, show_chip=True, show_bars=True, bar_values=((0.78, SKY), (0.52, GOLD)),
-            show_scan_arc=False, show_status_chrome=False,
+            accent=SKY,
+            icon_name=None,
+            spec=PhoneSpec(width=1.02, height=2.20, status_color=SKY, show_bio_header=False, show_qr=True, show_chip=True, show_bars=True, bar_values=((0.78, SKY), (0.52, GOLD)), show_scan_arc=False, show_status_chrome=False),
         )
         l_model = Group(l_phone, l_plinth).arrange(DOWN, buff=0.06)
-        l_head = ar_title("المشتري", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("المشتري", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER")
         l_body = ar_body_line(DISPUTE_MECHANISM_CAVEAT_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         l_txt = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
         return (r_model, r_txt), (bridge, rail_r, rail_l, gap_q), (l_model, l_txt)
@@ -1404,7 +1145,7 @@ class S83NoDisputeMechanism(ShotScene):
                 lambda: [Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.56, run_time=0.65), Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75)],
             ),
             place_head=False,
-            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), *fg_pulse(pkts_r, base_opacity=0.88, amp=0.10)],
+            fg_motion=[*fg_pulse(gap_beacon, base_opacity=0.86, amp=0.12, freq=2.2, scale_amp=0.05), *fg_pulse(pkts_r, base_opacity=0.88, amp=0.10)],
         )
 
 
@@ -1446,17 +1187,17 @@ class S84AiNeedsGround(ShotScene):
 
         # RIGHT & LEFT 4 Grounded Pillars wired directly to the AI Rack
         def _pillar_tag(title: str, q_txt: str, col: str) -> VGroup:
-            h = ar_title(title, size=SIZE.card_title, color=col, max_width=3.4, alignment="RIGHT", strict_single_line=True)
-            q = ar_body_line(q_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=3.4, alignment="RIGHT", strict_single_line=True)
-            return rtl_stack(h, q, buff=0.12, aligned_edge=RIGHT)
+            h = ar_title(title, size=SIZE.card_title, color=col, max_width=3.4, alignment="RIGHT")
+            q = ar_body_line(q_txt, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=3.4, alignment="RIGHT")
+            return rtl_stack(h, q, buff=0.12)
 
         r_top = _pillar_tag("البيانات", "محلية؟", C.TEAL_LIGHT)
         r_bot = _pillar_tag("الكهرباء", "مستمرة؟", C.GOLD_LIGHT)
-        right_col = rtl_stack(r_top, r_bot, buff=0.95, aligned_edge=RIGHT)
+        right_col = rtl_stack(r_top, r_bot, buff=0.95)
 
         l_top = _pillar_tag("السحابة", "مفتوحة؟", C.SKY_TINT)
         l_bot = _pillar_tag("التبريد", "صناعي؟", C.TEXT_LAVENDER)
-        left_col = rtl_stack(l_top, l_bot, buff=0.95, aligned_edge=RIGHT)
+        left_col = rtl_stack(l_top, l_bot, buff=0.95)
 
         grid.place_in_body(rtl_row(right_col, rack_unit, left_col, buff=0.65), header_mob=hdr, gap=0.60)
 
@@ -1507,17 +1248,17 @@ class S85WhoIsResponsible(ShotScene):
         radar = VGroup(r_outer, r_mid, radar_sweep_grp, q_center)
 
         def _agency_tag(name: str, role: str, col: str) -> VGroup:
-            h = ar_title(name, size=SIZE.card_title, color=col, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-            s = ar_body_line(role, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-            return rtl_stack(h, s, buff=0.14, aligned_edge=RIGHT)
+            h = ar_title(name, size=SIZE.card_title, color=col, max_width=4.2, alignment="RIGHT")
+            s = ar_body_line(role, size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.2, alignment="RIGHT")
+            return rtl_stack(h, s, buff=0.14)
 
         a_tr = _agency_tag("الاقتصاد", "التحول الرقمي", C.GOLD_LIGHT)
         a_br = _agency_tag("المركزي", "المدفوعات", C.SKY_TINT)
-        right_col = rtl_stack(a_tr, a_br, buff=1.18, aligned_edge=RIGHT)
+        right_col = rtl_stack(a_tr, a_br, buff=1.18)
 
         a_tl = _agency_tag("الاتصالات", "البنية التحتية", C.TEAL_LIGHT)
         a_bl = _agency_tag("الإعلام", "التنظيم والرقابة", C.CORAL_TINT)
-        left_col = rtl_stack(a_tl, a_bl, buff=1.18, aligned_edge=RIGHT)
+        left_col = rtl_stack(a_tl, a_bl, buff=1.18)
 
         layout = rtl_row(right_col, radar, left_col, buff=0.40)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
@@ -1564,7 +1305,6 @@ class S86SameSlogan(ShotScene):
             color=C.CREAM,
             max_width=4.2,
             alignment="CENTER",
-            strict_single_line=True,
         )
         darraji_label = ar_body_line(
             "الوزير محمد الدراجي",
@@ -1573,7 +1313,6 @@ class S86SameSlogan(ShotScene):
             color=C.GOLD_LIGHT,
             max_width=4.2,
             alignment="CENTER",
-            strict_single_line=True,
         )
         sanad_unit = centered_stack(sanad_portrait, sanad_label, buff=0.14)
         darraji_unit = centered_stack(darraji_portrait, darraji_label, buff=0.14)
@@ -1598,7 +1337,6 @@ class S86SameSlogan(ShotScene):
             color=C.GOLD_LIGHT,
             max_width=2.6,
             alignment="CENTER",
-            strict_single_line=True,
         )
         center_wave = centered_stack(wave_bars, slogan_lbl, buff=0.26)
 
@@ -1620,7 +1358,7 @@ class S86SameSlogan(ShotScene):
                     run_time=1.55,
                     rate_func=EASE.standard,
                 ),
-                _pulse_seq((sanad_unit, darraji_unit), scale=1.04, run_time=1.35),
+                pulse_seq((sanad_unit, darraji_unit), scale=1.04, run_time=1.35),
             ]
 
         cine(

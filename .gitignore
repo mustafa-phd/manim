@@ -2,7 +2,7 @@
 media/
 build/stills/
 build/*.json
-videos/*/release_package/
+videos/*/delivery/
 *.mp4
 *.mov
 *.mkv

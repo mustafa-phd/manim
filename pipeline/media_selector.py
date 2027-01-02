@@ -3848,6 +3848,61 @@ def _strip_clip_arabic_ocr_bleed(ocr_text: str) -> str:
     return "\n".join(out_lines)
 
 
+def _run_screen_ocr_pass(work, img_or_path, native_w: int, *, clip_mode: bool, check_foreign_script: bool, approved_terms):
+    """Run tiled/full-frame OCR and classify watermark/foreign-script flags."""
+    w, h = work.size
+    cw, ch, strip_h = max(80, int(w * 0.25)), max(50, int(h * 0.18)), max(56, int(h * 0.15))
+    if clip_mode:
+        clip_top_h, clip_bot_h = max(72, int(h * 0.22)), max(64, int(h * 0.14))
+        ocr_crops = [
+            work, work.crop((int(w * 0.14), 0, w, clip_top_h)), work.crop((0, h - clip_bot_h, w, h)),
+            work.crop((int(w * 0.08), int(h * 0.18), int(w * 0.92), int(h * 0.82))),
+        ]
+    else:
+        crop_boxes = (
+            (0, 0, cw, ch), (w - cw, 0, w, ch), (0, h - ch, cw, h), (w - cw, h - ch, w, h),
+            (int(w * 0.18), 0, int(w * 0.82), strip_h), (int(w * 0.18), h - strip_h, int(w * 0.82), h),
+            (int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70)),
+        )
+        ocr_crops = [work, *(work.crop(b) for b in crop_boxes)]
+        if native_w > 960:
+            hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(native_w, 1920))
+            hw, hh = hi_work.size
+            mx, my = hw // 2, hh // 2
+            ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
+    clip_langs: str | None = None
+    if clip_mode:
+        try:
+            base_langs = _get_tesseract_langs()
+            clip_langs = f"ara+{base_langs}" if "ara" not in base_langs else base_langs
+        except RuntimeError:
+            clip_langs = None
+        ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
+    else:
+        ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
+    ocr_flags: list[str] = []
+    if not ocr_used:
+        ocr_flags.append("ocr_unavailable")
+    elif ocr_text:
+        if clip_mode:
+            ar_lines = [ln.lower() for ln in ocr_text.splitlines() if re.search(r"[\u0600-\u06FF]", ln)]
+            ocr_flags = [
+                f for f in scan_ocr_foreign_text(_strip_clip_arabic_ocr_bleed(ocr_text), approved_terms=approved_terms)
+                if not (
+                    f.startswith("ocr_foreign_cyrillic:")
+                    and len(f.split(":", 1)[1]) <= 6
+                    and any(f.split(":", 1)[1] in ln for ln in ar_lines)
+                )
+            ]
+            if ocr_flags:
+                ocr_flags = _filter_clip_arabic_box_false_positives(work, ocr_flags, clip_langs)
+        elif check_foreign_script:
+            ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
+        else:
+            ocr_flags = list(dict.fromkeys("ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)))
+    return ocr_used, ocr_text, ocr_flags
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path, *, short_circuit_ocr: bool = False, check_foreign_script: bool = True,
     approved_terms=None, check_bright_wash: bool = False, check_bg_faces: bool = False,
@@ -3880,57 +3935,10 @@ def screen_image_for_watermarks_and_logos(
 
     ocr_used, ocr_text, ocr_flags = False, "", []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
-        w, h = work.size
-        cw, ch, strip_h = max(80, int(w * 0.25)), max(50, int(h * 0.18)), max(56, int(h * 0.15))
-        if clip_mode:
-            clip_top_h = max(72, int(h * 0.22))
-            clip_bot_h = max(64, int(h * 0.14))
-            ocr_crops = [
-                work, work.crop((int(w * 0.14), 0, w, clip_top_h)), work.crop((0, h - clip_bot_h, w, h)),
-                work.crop((int(w * 0.08), int(h * 0.18), int(w * 0.92), int(h * 0.82))),
-            ]
-        else:
-            crop_boxes = (
-                (0, 0, cw, ch), (w - cw, 0, w, ch), (0, h - ch, cw, h), (w - cw, h - ch, w, h),
-                (int(w * 0.18), 0, int(w * 0.82), strip_h), (int(w * 0.18), h - strip_h, int(w * 0.82), h),
-                (int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70)),
-            )
-            ocr_crops = [work, *(work.crop(b) for b in crop_boxes)]
-            if _native_w > 960:
-                hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(_native_w, 1920))
-                hw, hh = hi_work.size
-                mx, my = hw // 2, hh // 2
-                ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
-        clip_langs: str | None = None
-        if clip_mode:
-            try:
-                base_langs = _get_tesseract_langs()
-                clip_langs = f"ara+{base_langs}" if "ara" not in base_langs else base_langs
-            except RuntimeError:
-                clip_langs = None
-            ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
-        else:
-            ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
-        if not ocr_used:
-            ocr_flags.append("ocr_unavailable")
-        elif ocr_text:
-            if clip_mode:
-                ar_lines = [ln.lower() for ln in ocr_text.splitlines() if re.search(r"[\u0600-\u06FF]", ln)]
-                clip_ocr_text = _strip_clip_arabic_ocr_bleed(ocr_text)
-                ocr_flags = [
-                    f for f in scan_ocr_foreign_text(clip_ocr_text, approved_terms=approved_terms)
-                    if not (
-                        f.startswith("ocr_foreign_cyrillic:")
-                        and len(f.split(":", 1)[1]) <= 6
-                        and any(f.split(":", 1)[1] in ln for ln in ar_lines)
-                    )
-                ]
-                if ocr_flags:
-                    ocr_flags = _filter_clip_arabic_box_false_positives(work, ocr_flags, clip_langs)
-            elif check_foreign_script:
-                ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
-            else:
-                ocr_flags = list(dict.fromkeys("ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)))
+        ocr_used, ocr_text, ocr_flags = _run_screen_ocr_pass(
+            work, img_or_path, _native_w,
+            clip_mode=clip_mode, check_foreign_script=check_foreign_script, approved_terms=approved_terms,
+        )
 
     text_density = _measure_text_density(work)
     density_flags = [] if clip_mode else ([f"high_text_density:{text_density:.3f}"] if text_density > MAX_CLEAN_TEXT_DENSITY else [])
@@ -5659,24 +5667,8 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
     return _fetch_provider_candidates("loc", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
 
 
-def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    return _fetch_provider_candidates("pixabay", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
-
-
-def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    return _fetch_provider_candidates("pexels", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
-
-
-def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    return _fetch_provider_candidates("unsplash", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
-
-
 def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
     return _fetch_provider_candidates("nasa", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
-
-
-def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    return _fetch_provider_candidates("smithsonian", query, allowed_domains, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height)
 
 
 def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
@@ -5694,10 +5686,6 @@ _PROVIDER_PUBLIC_FETCHER_NAMES: dict[str, str] = {
     "wellcome": "fetch_wellcome_candidates",
     "archive_org": "fetch_archive_org_candidates",
     "openverse": "fetch_openverse_candidates",
-    "pixabay": "fetch_pixabay_candidates",
-    "pexels": "fetch_pexels_candidates",
-    "unsplash": "fetch_unsplash_candidates",
-    "smithsonian": "fetch_smithsonian_candidates",
 }
 
 
@@ -5757,7 +5745,15 @@ def _build_multidomain_providers(extra_providers=None):
     for key, spec in _MEDIA_PROVIDER_SPECS.items():
         if spec.env_keys and spec.require_credentials and not _resolve_provider_credential(spec):
             continue
-        providers.append((spec.stage_name, spec.api_url, mod_globals[_PROVIDER_PUBLIC_FETCHER_NAMES[key]], spec.is_wikimedia))
+        pub_name = _PROVIDER_PUBLIC_FETCHER_NAMES.get(key)
+        fetcher = (
+            mod_globals[pub_name]
+            if pub_name and pub_name in mod_globals
+            else (lambda q, doms, timeout=8, raise_on_error=False, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, _k=key: _fetch_provider_candidates(
+                _k, q, doms, timeout=timeout, raise_on_error=raise_on_error, min_width=min_width, min_height=min_height,
+            ))
+        )
+        providers.append((spec.stage_name, spec.api_url, fetcher, spec.is_wikimedia))
     if extra_providers:
         for stage_name, api_url, fetcher in extra_providers:
             providers.append((stage_name, api_url, fetcher, False))
@@ -5837,51 +5833,8 @@ def _query_and_score_multidomain_batch(
     return batch
 
 
-def fetch_multidomain_4k_candidates(
-    query,
-    allowed_domains=None,
-    *,
-    context_ar="",
-    motif="",
-    subject_tag="",
-    used_urls=None,
-    timeout=8,
-    error_sink=None,
-    include_unaccepted=False,
-    extra_providers=None,
-    min_width=MIN_REMOTE_WIDTH,
-    min_height=MIN_REMOTE_HEIGHT,
-    provider_health_out: dict | None = None,
-):
-    """Deterministic relevance-first two-tier (8K Tier 1 / 4K Tier 2) multi-domain aggregator & ranker."""
-    require_online("multidomain 4K candidate search")
-    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    providers = _build_multidomain_providers(extra_providers)
-    seen_urls = set()
-    common_kw = dict(
-        original_query=query,
-        providers=providers,
-        allowed=allowed,
-        seen_urls=seen_urls,
-        context_ar=context_ar,
-        motif=motif,
-        used_urls=used_urls,
-        timeout=timeout,
-        min_width=min_width,
-        min_height=min_height,
-        include_unaccepted=include_unaccepted,
-        error_sink=error_sink,
-    )
-    scored = _query_and_score_multidomain_batch(query, record_errors=True, **common_kw)
-
-    if not any(c.get("_rel_accepted") for c in scored):
-        for fb_query in _build_concrete_fallback_queries(query, context_ar=context_ar, motif=motif):
-            extra = _query_and_score_multidomain_batch(fb_query, record_errors=False, **common_kw)
-            if extra:
-                scored.extend(extra)
-                if any(c.get("_rel_accepted") for c in scored):
-                    break
-
+def _rank_multidomain_candidates(scored: list[dict]) -> tuple[dict[str, dict[str, int]], dict[str, int]]:
+    """Annotate provider/tier counts and deterministically rank multidomain candidates."""
     band_millipoints = max(1, int(round(SEMANTIC_SCORE_BAND_WIDTH * 1000)))
     prov_counts: dict[str, dict[str, int]] = {}
     tier_counts = {"tier1_native_8k": 0, "tier2_native_4k": 0}
@@ -5916,14 +5869,15 @@ def fetch_multidomain_4k_candidates(
     band_provider_counts: dict[tuple[int, int, int, str], int] = {}
     rank_meta: dict[str, tuple[int, float]] = {}
     for cand in scored:
-        acc_i = 1 if cand.get("_rel_accepted") else 0
-        band_i = int(round(float(cand.get("semantic_score", 0.0)) * 1000)) // band_millipoints
-        is8k_i = 1 if cand.get("is_8k") else 0
-        prov = cand.get("provider_family") or ""
-        slot_key = (acc_i, band_i, is8k_i, prov)
+        slot_key = (
+            1 if cand.get("_rel_accepted") else 0,
+            int(round(float(cand.get("semantic_score", 0.0)) * 1000)) // band_millipoints,
+            1 if cand.get("is_8k") else 0,
+            cand.get("provider_family") or "",
+        )
         prov_rank = band_provider_counts.get(slot_key, 0)
         band_provider_counts[slot_key] = prov_rank + 1
-        div_bonus = 0.04 if (prov_rank == 0 and prov in _KEYLESS_DIVERSITY_PROVIDERS) else 0.0
+        div_bonus = 0.04 if (prov_rank == 0 and slot_key[3] in _KEYLESS_DIVERSITY_PROVIDERS) else 0.0
         rank_meta[cand.get("url", "")] = (prov_rank, float(cand.get("semantic_score", 0.0)) + div_bonus)
 
     scored.sort(
@@ -5940,6 +5894,46 @@ def fetch_multidomain_4k_candidates(
         ),
         reverse=True,
     )
+    return prov_counts, tier_counts
+
+
+def fetch_multidomain_4k_candidates(
+    query,
+    allowed_domains=None,
+    *,
+    context_ar="",
+    motif="",
+    subject_tag="",
+    used_urls=None,
+    timeout=8,
+    error_sink=None,
+    include_unaccepted=False,
+    extra_providers=None,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
+    provider_health_out: dict | None = None,
+):
+    """Deterministic relevance-first two-tier (8K Tier 1 / 4K Tier 2) multi-domain aggregator & ranker."""
+    require_online("multidomain 4K candidate search")
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    providers = _build_multidomain_providers(extra_providers)
+    seen_urls = set()
+    common_kw = dict(
+        original_query=query, providers=providers, allowed=allowed, seen_urls=seen_urls,
+        context_ar=context_ar, motif=motif, used_urls=used_urls, timeout=timeout,
+        min_width=min_width, min_height=min_height, include_unaccepted=include_unaccepted, error_sink=error_sink,
+    )
+    scored = _query_and_score_multidomain_batch(query, record_errors=True, **common_kw)
+
+    if not any(c.get("_rel_accepted") for c in scored):
+        for fb_query in _build_concrete_fallback_queries(query, context_ar=context_ar, motif=motif):
+            extra = _query_and_score_multidomain_batch(fb_query, record_errors=False, **common_kw)
+            if extra:
+                scored.extend(extra)
+                if any(c.get("_rel_accepted") for c in scored):
+                    break
+
+    prov_counts, tier_counts = _rank_multidomain_candidates(scored)
     if isinstance(provider_health_out, dict):
         provider_health_out.clear()
         provider_health_out.update(

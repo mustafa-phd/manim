@@ -225,7 +225,35 @@
         "pattern": "أضافها مصطفى بقائمة",
         "label": "internal audit process note"
       }
-    ]
+    ],
+    "brand_transliteration_guidance": "use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify"
+  },
+  "canonical_asset_prefixes": [
+    "ch02_04/",
+    "ch05_07/",
+    "ch08_10/",
+    "ch11_14/",
+    "extra-sources/"
+  ],
+  "portrait_shot_boxes": {
+    "S03ExpansionCost": [[0.55, 0.14, 0.96, 0.92]],
+    "S04SecondAfterOil": [[0.55, 0.14, 0.96, 0.92]],
+    "S16DigitalDinar": [[0.55, 0.14, 0.96, 0.92]],
+    "S24SocialAds": [[0.55, 0.14, 0.96, 0.92]],
+    "S27SavingClaim": [[0.55, 0.14, 0.96, 0.92]],
+    "S40TwoStories": [[0.06, 0.16, 0.44, 0.9], [0.56, 0.16, 0.94, 0.9]],
+    "S42VoteFirstMinister": [[0.55, 0.14, 0.96, 0.92]],
+    "S43CvMinistries": [[0.55, 0.14, 0.96, 0.92]],
+    "S44CvVerdict": [[0.55, 0.14, 0.96, 0.92]],
+    "S50YasiriWarning": [[0.55, 0.14, 0.96, 0.92]],
+    "S53BBudgetTax10": [[0.55, 0.14, 0.96, 0.92]],
+    "S53FCelebrityAdFees": [[0.55, 0.14, 0.96, 0.92]],
+    "S68Merged2015": [[0.55, 0.14, 0.96, 0.92]],
+    "S73PmGuarantee": [[0.55, 0.14, 0.96, 0.92]],
+    "S86SameSlogan": [[0.06, 0.16, 0.44, 0.9], [0.56, 0.16, 0.94, 0.9]],
+    "S92bDataGovernance": [[0.55, 0.14, 0.96, 0.92]],
+    "S93bAhmedKazem": [[0.55, 0.14, 0.96, 0.92]],
+    "S95MinisterSolved": [[0.55, 0.14, 0.96, 0.92]]
   },
   "approved_english_phrases": [
     "الدفع بواسطة كي",

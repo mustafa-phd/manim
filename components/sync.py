@@ -46,7 +46,7 @@ from components.arabic import (
 from components.cues import (
     ALIGNMENT_ENV_VAR as ALIGNMENT_ENV_VAR,
     DEFAULT_CHAPTER_XFADE_SEC as DEFAULT_CHAPTER_XFADE_SEC,
-    _load_cue_times,
+    load_cue_times as load_cue_times,
     compensate_crossfade_duration as compensate_crossfade_duration,
     load_chapter_timing_metadata as load_chapter_timing_metadata,
 )
@@ -98,25 +98,6 @@ RETENTION_BEAT_SFX_MAP = {
     "riser": "riser",
     "sub_drop": "sub_drop",
 }
-
-
-def load_cue_times(
-    asr_filename: str = "",
-    word_cues=(),
-    build_dir=None,
-    chapter_id=None,
-    alignment_path=None,
-    strict: bool = False,
-):
-    """Canonical unified cue-time loader for all 14 chapter drivers and build handoff."""
-    return _load_cue_times(
-        asr_filename=asr_filename,
-        word_cues=word_cues,
-        build_dir=build_dir,
-        chapter_id=chapter_id,
-        alignment_path=alignment_path,
-        strict=strict,
-    )
 
 logger = logging.getLogger(__name__)
 
@@ -268,7 +249,7 @@ def _bbox_gap_and_overlap(
     return ix, iy, ix * iy, gx, gy
 
 
-def _is_obstacle_shape(mob) -> bool:
+def is_obstacle_shape(mob) -> bool:
     """Return True if `mob` is a visible card/badge/shape/icon that text should not
     accidentally collide with (excludes containers, full-bleed plates, glows, and hairlines)."""
     if isinstance(mob, ImageMobject):
@@ -587,40 +568,6 @@ def clamp_camera_focus(
     }
 
 
-class WordCuedScene(ThreeDScene):
-    """Shared true-3D base class for word-cued chapter scenes.
-
-    Inherits `manim.ThreeDScene` (which subclasses `manim.Scene`) so 3D camera
-    focus pushes execute real `move_camera` / `set_camera_orientation` calls
-    while keeping 2D HUD overlays & the persistent top-left logo fixed in frame.
-    """
-
-    animate_mode = True
-    asr_file = ""
-    word_cues = []
-
-    def init_cues(self, asr_filename=None, word_cues=None, build_dir=None):
-        fname = asr_filename or self.asr_file
-        cues = self.word_cues if word_cues is None else word_cues
-        self.cue_times, self.cue_source = _load_cue_times(fname, cues, build_dir=build_dir)
-        self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
-        print(f"[cues] source={self.cue_source} cues={len(self.cue_times)}")
-
-    def at(self, cue_key):
-        target = self.cue_times[cue_key]
-        now = self.time
-        if target > now:
-            self.wait(target - now)
-        elif now - target > 1 / 30:
-            print(f"[cues] LATE {cue_key} by {now - target:.3f}s")
-
-    def dur(self, cue_key, cap=None):
-        start = self.cue_times[cue_key]
-        nxt = [t for _k, t in self._ordered if t > start]
-        span = (nxt[0] - start) if nxt else 1.2
-        return min(span, cap) if cap else span
-
-
 class FrameLinter:
     """Construct-time frame layout linter mixin shared by `SyncedChapterScene` and `ShotScene`.
 
@@ -804,7 +751,7 @@ class FrameLinter:
                         buckets["ui_elements"].append(m)
                 except Exception:
                     pass
-                if _is_obstacle_shape(m):
+                if is_obstacle_shape(m):
                     buckets["obstacle_records"].append((m, root_id, ancestors, top_is_group))
         return order_seq
 
@@ -1732,13 +1679,12 @@ class FrameLinter:
         return violations
 
 
-class SyncedChapterScene(FrameLinter, WordCuedScene):
+class SyncedChapterScene(FrameLinter, ThreeDScene):
     """Canonical base class for all 14 chapter animation drivers (`Chapter01`..`Chapter14`).
 
-    Subclasses both `WordCuedScene` and `manim.ThreeDScene` so real 3D camera
+    Subclasses `FrameLinter` and `manim.ThreeDScene` directly so real 3D camera
     focus pushes (`move_camera`, `set_camera_orientation`, `add_fixed_in_frame_mobjects`)
-    execute natively while preserving `WordCuedScene`, `MovingCameraScene`, and
-    `SyncedScene` protocol compatibility.
+    execute natively with full word-cue alignment and `SyncedScene` protocol support.
     """
 
     animate_mode = True
@@ -3058,5 +3004,4 @@ __all__ = [
     "FrameLinter",
     "ShotScene",
     "SyncedChapterScene",
-    "WordCuedScene",
 ]

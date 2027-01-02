@@ -20,8 +20,8 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.captions import SubtitleCue, apply_rtl_marks, format_srt, format_vtt, write_ttml
 from pipeline.common import (
+    CANONICAL_EXPORT_PROFILES,
     CHAPTER_LINE_MULTILINE_RE as _MD_CHAPTER_LINE_RE,
     CHAPTER_LINE_RE as _TXT_CHAPTER_LINE_RE,
     DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
@@ -31,9 +31,15 @@ from pipeline.common import (
     DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
     DUBBING_SFX_GAIN_BOUNDS_DB,
     WCAG_BG_HEADROOM_DB,
+    SubtitleCue,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
+    format_srt,
+    format_vtt,
     is_bare_homepage_url as is_bare_homepage_url,
+    project_export_profile,
+    wrap_simple_rtl_marks,
+    write_ttml,
 )
 from pipeline.qc_core import scan_editorial_policy_text
 
@@ -186,6 +192,7 @@ class EpisodeEditorialRules:
     screen_forbidden_terms: tuple[dict[str, object], ...] = ()
     phone_emblem_rules: tuple[dict[str, object], ...] = ()
     extra_qa_leak_patterns: tuple[EpisodeForbiddenTermRule, ...] = ()
+    brand_transliteration_guidance: str = ""
 
 
 @dataclass(frozen=True)
@@ -219,6 +226,8 @@ class EpisodePlugin:
     approved_english_terms: tuple[str, ...] = ()
     forbidden_asset_substrings: tuple[str, ...] = ()
     legacy_end_of_shot_deserts: tuple[str, ...] = ()
+    canonical_asset_prefixes: tuple[str, ...] = ()
+    portrait_shot_boxes: Mapping[str, tuple[tuple[float, float, float, float], ...]] = field(default_factory=dict)
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -459,6 +468,32 @@ def _parse_plugin_term_rules(items: Any) -> tuple[EpisodeForbiddenTermRule, ...]
     return tuple(parsed)
 
 
+def _parse_plugin_editorial_rules(raw: Any) -> EpisodeEditorialRules:
+    raw_ed = raw if isinstance(raw, Mapping) else {}
+    return EpisodeEditorialRules(
+        forbidden_terms=_parse_plugin_term_rules(raw_ed.get("forbidden_terms")),
+        metadata_opening_forbidden_terms=_parse_plugin_term_rules(raw_ed.get("metadata_opening_forbidden_terms")),
+        screen_forbidden_terms=tuple(dict(r) for r in (raw_ed.get("screen_forbidden_terms") or ()) if isinstance(r, Mapping)),
+        phone_emblem_rules=tuple(dict(r) for r in (raw_ed.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)),
+        extra_qa_leak_patterns=_parse_plugin_term_rules(raw_ed.get("extra_qa_leak_patterns")),
+        brand_transliteration_guidance=str(raw_ed.get("brand_transliteration_guidance") or "").strip(),
+    )
+
+
+def _parse_plugin_portrait_shot_boxes(raw: Any) -> dict[str, tuple[tuple[float, float, float, float], ...]]:
+    boxes: dict[str, tuple[tuple[float, float, float, float], ...]] = {}
+    if not isinstance(raw, Mapping):
+        return boxes
+    for k, v in raw.items():
+        key_s = str(k or "").strip()
+        if not key_s or not isinstance(v, (list, tuple)):
+            continue
+        parsed = tuple((float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in v if isinstance(b, (list, tuple)) and len(b) == 4)
+        if parsed:
+            boxes[key_s] = parsed
+    return boxes
+
+
 def _parse_episode_plugin_dict(
     data: Mapping[str, Any],
     *,
@@ -491,16 +526,8 @@ def _parse_episode_plugin_dict(
     )
     thumbnail = _parse_plugin_thumbnail(data.get("thumbnail"), repo_base=repo_base)
     media_bases = _parse_plugin_media_bases(data.get("media_asset_bases"), repo_base=repo_base)
-    raw_editorial = data.get("editorial_rules") if isinstance(data.get("editorial_rules"), Mapping) else {}
-    editorial_rules = EpisodeEditorialRules(
-        forbidden_terms=_parse_plugin_term_rules(raw_editorial.get("forbidden_terms")),
-        metadata_opening_forbidden_terms=_parse_plugin_term_rules(raw_editorial.get("metadata_opening_forbidden_terms")),
-        screen_forbidden_terms=tuple(
-            dict(r) for r in (raw_editorial.get("screen_forbidden_terms") or ()) if isinstance(r, Mapping)
-        ),
-        phone_emblem_rules=tuple(dict(r) for r in (raw_editorial.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)),
-        extra_qa_leak_patterns=_parse_plugin_term_rules(raw_editorial.get("extra_qa_leak_patterns")),
-    )
+    editorial_rules = _parse_plugin_editorial_rules(data.get("editorial_rules"))
+    portrait_shot_boxes = _parse_plugin_portrait_shot_boxes(data.get("portrait_shot_boxes"))
 
     return EpisodePlugin(
         slug=slug,
@@ -511,33 +538,22 @@ def _parse_episode_plugin_dict(
         channel_handle=str(data.get("channel_handle") or "@alfarqadiiraq").strip(),
         source_language=str(data.get("source_language") or "ar-IQ").strip(),
         target_language=str(data.get("target_language") or "en").strip(),
-        script_filename=_validate_plugin_relpath(
-            data.get("script_filename") or "script.txt", label="script_filename", base_dir=ep_base
-        ),
-        output_stem=_validate_plugin_relpath(
-            data.get("output_stem") or slug.replace("-", "_"), label="output_stem", allow_slash=False
-        ),
+        script_filename=_validate_plugin_relpath(data.get("script_filename") or "script.txt", label="script_filename", base_dir=ep_base),
+        output_stem=_validate_plugin_relpath(data.get("output_stem") or slug.replace("-", "_"), label="output_stem", allow_slash=False),
         chapters_dir=_validate_plugin_relpath(data.get("chapters_dir") or "chapters", label="chapters_dir", base_dir=ep_base),
         clips_dir=_validate_plugin_relpath(data.get("clips_dir") or "clips", label="clips_dir", base_dir=ep_base),
         captions_dir=_validate_plugin_relpath(data.get("captions_dir") or "captions", label="captions_dir", base_dir=ep_base),
-        thumbnails_dir=_validate_plugin_relpath(
-            data.get("thumbnails_dir") or "thumbnails", label="thumbnails_dir", base_dir=ep_base
-        ),
+        thumbnails_dir=_validate_plugin_relpath(data.get("thumbnails_dir") or "thumbnails", label="thumbnails_dir", base_dir=ep_base),
         strict_hold_shot_files=tuple(
             _validate_plugin_relpath(x, label="strict_hold_shot_files", base_dir=ep_base)
             for x in (data.get("strict_hold_shot_files") or ())
             if str(x).strip()
         ),
         closing_promise_shot_file=_validate_plugin_relpath(
-            data.get("closing_promise_shot_file") or "",
-            label="closing_promise_shot_file",
-            base_dir=ep_base,
-            allow_empty=True,
+            data.get("closing_promise_shot_file") or "", label="closing_promise_shot_file", base_dir=ep_base, allow_empty=True,
         ),
         forbidden_cover_keys=tuple(
-            str(x).strip()
-            for x in (data.get("forbidden_cover_keys") or ("vertical-9x16", "shorts", "vertical"))
-            if str(x).strip()
+            str(x).strip() for x in (data.get("forbidden_cover_keys") or ("vertical-9x16", "shorts", "vertical")) if str(x).strip()
         ),
         smoke_targets=smoke_targets,
         chapters=chapters,
@@ -545,18 +561,12 @@ def _parse_episode_plugin_dict(
         media_asset_bases=media_bases,
         phone_tiles=tuple(str(x).strip() for x in (data.get("phone_tiles") or ()) if str(x).strip()),
         editorial_rules=editorial_rules,
-        approved_english_phrases=tuple(
-            str(x).strip() for x in (data.get("approved_english_phrases") or ()) if str(x).strip()
-        ),
-        approved_english_terms=tuple(
-            str(x).strip().lower() for x in (data.get("approved_english_terms") or ()) if str(x).strip()
-        ),
-        forbidden_asset_substrings=tuple(
-            str(x).strip().lower() for x in (data.get("forbidden_asset_substrings") or ()) if str(x).strip()
-        ),
-        legacy_end_of_shot_deserts=tuple(
-            str(x).strip() for x in (data.get("legacy_end_of_shot_deserts") or ()) if str(x).strip()
-        ),
+        approved_english_phrases=tuple(str(x).strip() for x in (data.get("approved_english_phrases") or ()) if str(x).strip()),
+        approved_english_terms=tuple(str(x).strip().lower() for x in (data.get("approved_english_terms") or ()) if str(x).strip()),
+        forbidden_asset_substrings=tuple(str(x).strip().lower() for x in (data.get("forbidden_asset_substrings") or ()) if str(x).strip()),
+        legacy_end_of_shot_deserts=tuple(str(x).strip() for x in (data.get("legacy_end_of_shot_deserts") or ()) if str(x).strip()),
+        canonical_asset_prefixes=tuple(str(x).strip() for x in (data.get("canonical_asset_prefixes") or ()) if str(x).strip()),
+        portrait_shot_boxes=portrait_shot_boxes,
         schema_version=int(data.get("schema_version") or 1),
     )
 
@@ -687,6 +697,22 @@ def load_episode_portrait_registry(
         return {}
     reg = getattr(cfg, "PORTRAIT_REGISTRY", None)
     return dict(reg) if isinstance(reg, dict) else {}
+
+
+_default_ep_plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+_default_ep_cfg = load_episode_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+DEFAULT_OUTPUT_STEM: str = (
+    _default_ep_plugin.output_stem
+    if (_default_ep_plugin is not None and _default_ep_plugin.output_stem)
+    else (
+        str(getattr(_default_ep_cfg, "DEFAULT_OUTPUT_STEM", "") or "")
+        or DEFAULT_EPISODE_SLUG.replace("-", "_")
+    )
+)
+EXPORT_PROFILES: dict[str, dict[str, object]] = {
+    name: project_export_profile(name, view="mastering", output_stem=DEFAULT_OUTPUT_STEM)
+    for name in CANONICAL_EXPORT_PROFILES
+}
 
 
 def parse_timestamp_seconds(ts: str) -> int:
@@ -1465,46 +1491,12 @@ def _render_script_segments(slug: str) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def _compile_scaffold_captions(
-    dest: Path,
+def _build_scaffold_localization_manifest(
     validated_name: str,
     root_dir: Path,
     *,
     clean_title: str,
-    force: bool,
-) -> None:
-    """Compile starter bilingual AR/EN SRT, WebVTT, TTML 1.0, and localization_manifest.json via ``pipeline.captions``."""
-    captions_dir = dest / "captions"
-    ar_srt, ar_vtt, ar_ttml = captions_dir / "captions.ar.srt", captions_dir / "captions.ar.vtt", captions_dir / "captions.ar.ttml"
-    en_srt, en_vtt, en_ttml = captions_dir / "captions.en.srt", captions_dir / "captions.en.vtt", captions_dir / "captions.en.ttml"
-    manifest_path = dest / "localization_manifest.json"
-    required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
-    if not force and all(p.is_file() for p in required_compiled):
-        return
-
-    ar_cues = [
-        SubtitleCue(1, "00:00:00,000", "00:00:02,800", apply_rtl_marks(_STARTER_NARRATION_AR)),
-        SubtitleCue(2, "00:00:02,900", "00:00:04,000", apply_rtl_marks(_STARTER_SDH_AR)),
-    ]
-    en_cues = [
-        SubtitleCue(1, "00:00:00,000", "00:00:02,800", _STARTER_NARRATION_EN),
-        SubtitleCue(2, "00:00:02,900", "00:00:04,000", _STARTER_SDH_EN),
-    ]
-    ar_ttml_rows = [
-        {"start": 0.0, "end": 2.8, "lines": [apply_rtl_marks(_STARTER_NARRATION_AR)]},
-        {"start": 2.9, "end": 4.0, "lines": [apply_rtl_marks(_STARTER_SDH_AR)]},
-    ]
-    en_ttml_rows = [
-        {"start": 0.0, "end": 2.8, "lines": [_STARTER_NARRATION_EN]},
-        {"start": 2.9, "end": 4.0, "lines": [_STARTER_SDH_EN]},
-    ]
-    atomic_write_text(ar_srt, format_srt(ar_cues), encoding="utf-8")
-    atomic_write_text(ar_vtt, format_vtt(ar_cues, language="ar", kind="captions"), encoding="utf-8")
-    write_ttml(ar_ttml_rows, ar_ttml, language="ar", direction="rtl", apply_rtl=True)
-    atomic_write_text(en_srt, format_srt(en_cues), encoding="utf-8")
-    atomic_write_text(en_vtt, format_vtt(en_cues, language="en", kind="captions"), encoding="utf-8")
-    write_ttml(en_ttml_rows, en_ttml, language="en", direction="ltr", apply_rtl=False)
-
+) -> dict[str, object]:
     slug_title = " ".join(part.capitalize() for part in re.split(r"[-_]+", validated_name) if part)
     ep_cfg = load_episode_config(validated_name, repo_root=root_dir, required=False)
     localized_title = str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", f"Analytical Episode: {slug_title}"))
@@ -1512,8 +1504,7 @@ def _compile_scaffold_captions(
     chapters = [{"index": 1, "timestamp": "00:00", "start_seconds": 0, "title_ar": "المقدمة", "title_en": "Intro"}]
     chapters_en = [{"index": 1, "timestamp": "00:00", "start_seconds": 0, "title": "Intro"}]
     chapters_en_text = "00:00 Intro"
-    localized_description = f"{base_desc_en}\n\nChapters\n{chapters_en_text}"
-    manifest: dict[str, object] = {
+    return {
         "schema_version": "1.0.0",
         "episode_slug": validated_name,
         "episode_id": validated_name,
@@ -1539,7 +1530,7 @@ def _compile_scaffold_captions(
         },
         "primary_title_ar": clean_title,
         "localized_title": localized_title,
-        "localized_description": localized_description,
+        "localized_description": f"{base_desc_en}\n\nChapters\n{chapters_en_text}",
         "chapters": chapters,
         "chapters_en": chapters_en,
         "chapters_en_text": chapters_en_text,
@@ -1600,6 +1591,49 @@ def _compile_scaffold_captions(
             ],
         },
     }
+
+
+def _compile_scaffold_captions(
+    dest: Path,
+    validated_name: str,
+    root_dir: Path,
+    *,
+    clean_title: str,
+    force: bool,
+) -> None:
+    """Compile starter bilingual AR/EN SRT, WebVTT, TTML 1.0, and localization_manifest.json."""
+    captions_dir = dest / "captions"
+    ar_srt, ar_vtt, ar_ttml = captions_dir / "captions.ar.srt", captions_dir / "captions.ar.vtt", captions_dir / "captions.ar.ttml"
+    en_srt, en_vtt, en_ttml = captions_dir / "captions.en.srt", captions_dir / "captions.en.vtt", captions_dir / "captions.en.ttml"
+    manifest_path = dest / "localization_manifest.json"
+    required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
+    if not force and all(p.is_file() for p in required_compiled):
+        return
+
+    ar_cues = [
+        SubtitleCue(1, "00:00:00,000", "00:00:02,800", wrap_simple_rtl_marks(_STARTER_NARRATION_AR)),
+        SubtitleCue(2, "00:00:02,900", "00:00:04,000", wrap_simple_rtl_marks(_STARTER_SDH_AR)),
+    ]
+    en_cues = [
+        SubtitleCue(1, "00:00:00,000", "00:00:02,800", _STARTER_NARRATION_EN),
+        SubtitleCue(2, "00:00:02,900", "00:00:04,000", _STARTER_SDH_EN),
+    ]
+    ar_ttml_rows = [
+        {"start": 0.0, "end": 2.8, "lines": [wrap_simple_rtl_marks(_STARTER_NARRATION_AR)]},
+        {"start": 2.9, "end": 4.0, "lines": [wrap_simple_rtl_marks(_STARTER_SDH_AR)]},
+    ]
+    en_ttml_rows = [
+        {"start": 0.0, "end": 2.8, "lines": [_STARTER_NARRATION_EN]},
+        {"start": 2.9, "end": 4.0, "lines": [_STARTER_SDH_EN]},
+    ]
+    atomic_write_text(ar_srt, format_srt(ar_cues), encoding="utf-8")
+    atomic_write_text(ar_vtt, format_vtt(ar_cues, language="ar", kind="captions"), encoding="utf-8")
+    write_ttml(ar_ttml_rows, ar_ttml, language="ar", direction="rtl", apply_rtl=True)
+    atomic_write_text(en_srt, format_srt(en_cues), encoding="utf-8")
+    atomic_write_text(en_vtt, format_vtt(en_cues, language="en", kind="captions"), encoding="utf-8")
+    write_ttml(en_ttml_rows, en_ttml, language="en", direction="ltr", apply_rtl=False)
+
+    manifest = _build_scaffold_localization_manifest(validated_name, root_dir, clean_title=clean_title)
     atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

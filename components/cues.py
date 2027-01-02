@@ -74,7 +74,7 @@ def normalize_ar_match(
     return cleaned.lower() if lowercase else cleaned
 
 
-def _normalize_ar_token(text: str) -> str:
+def normalize_ar_token(text: str) -> str:
     """Normalize an Arabic/numeric token for deterministic forced-alignment matching."""
     return normalize_ar_match(text)
 
@@ -98,7 +98,7 @@ def _normalize_words(words) -> list[dict]:
         end = _validate_cue_time(entry.get("end", start), f"words[{idx}].end")
         norm_words.append({
             "raw": str(entry.get("word", "")),
-            "norm": _normalize_ar_token(entry.get("word", "")),
+            "norm": normalize_ar_token(entry.get("word", "")),
             "start": start,
             "end": max(start, end),
         })
@@ -123,7 +123,7 @@ def _build_cue_candidates(
     """Build bounded monotonic candidate word matches for each cue."""
     candidates: list[list[tuple[int, int, float]]] = []
     for c_idx, (_cue_key, literal_phrase, _prov_t) in enumerate(cues_list):
-        tokens = [tok for tok in _normalize_ar_token(literal_phrase).split() if tok]
+        tokens = [tok for tok in normalize_ar_token(literal_phrase).split() if tok]
         exp_t = exp_times[c_idx]
         c_cands: list[tuple[int, int, float]] = []
         if tokens and norm_words and cursor < win_hi:
@@ -668,7 +668,7 @@ def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, flo
     return parsed
 
 
-def _load_cue_times(
+def load_cue_times(
     asr_filename: str = "",
     word_cues=(),
     build_dir=None,
@@ -740,17 +740,17 @@ def _load_cue_times(
     return {}, "silent_preview"
 
 
-_OVERLAY_CUE_PREFIXES = ("rehook.", "cta.")
+OVERLAY_CUE_PREFIXES = ("rehook.", "cta.")
 
 
-def _scene_now(scene) -> float:
+def scene_now(scene) -> float:
     now = getattr(scene, "now", None)
     if isinstance(now, (int, float)):
         return float(now)
     return float(getattr(scene, "time", 0.0))
 
 
-def _chapter_end_time(scene) -> float | None:
+def chapter_end_time(scene) -> float | None:
     """Return chapter end timestamp on the scene's clock if audio duration is configured."""
     t0 = float(getattr(scene, "t0", 0.0) or 0.0)
     target_dur = None
@@ -786,7 +786,7 @@ def is_overlay_cue_key(scene, key) -> bool:
     if isinstance(key, tuple) and len(key) >= 1:
         return False
     if isinstance(key, str):
-        if key.lower().startswith(_OVERLAY_CUE_PREFIXES):
+        if key.lower().startswith(OVERLAY_CUE_PREFIXES):
             return True
         if len(key) >= 4 and ((key[0] == "s" and "." in key) or (key[0] == "S" and ":" in key)):
             sep = "." if key[0] == "s" else ":"
@@ -805,9 +805,6 @@ def is_overlay_cue_key(scene, key) -> bool:
     return False
 
 
-_is_overlay_cue_key = is_overlay_cue_key
-
-
 def next_shot_boundary(
     scene,
     consumed_keys,
@@ -820,13 +817,13 @@ def next_shot_boundary(
     bounds: list[float] = []
     if hard_end is not None:
         bounds.append(float(hard_end))
-    ch_end = _chapter_end_time(scene)
+    ch_end = chapter_end_time(scene)
     if ch_end is not None:
         bounds.append(ch_end)
 
     cue_times = getattr(scene, "cue_times", None) or {}
     if cue_times:
-        now = _scene_now(scene)
+        now = scene_now(scene)
         lower_prefixes = tuple(str(p).lower() for p in shot_prefixes if p)
         id_prefix = f"{shot_id}:".lower() if shot_id else None
         for k, v in cue_times.items():
@@ -850,21 +847,16 @@ def next_shot_boundary(
     return min(bounds)
 
 
-_next_shot_boundary = next_shot_boundary
-
-
 __all__ = [
     "ALIGNMENT_ENV_VAR",
     "AR_DIACRITICS_RE",
     "BIDI_CONTROL_RE",
     "DEFAULT_CHAPTER_XFADE_SEC",
     "REPO_ROOT",
-    "_OVERLAY_CUE_PREFIXES",
-    "_chapter_end_time",
-    "_is_overlay_cue_key",
-    "_next_shot_boundary",
-    "_normalize_ar_token",
-    "_scene_now",
+    "OVERLAY_CUE_PREFIXES",
+    "chapter_end_time",
+    "normalize_ar_token",
+    "scene_now",
     "normalize_ar_match",
     "_parse_asr_payload",
     "_validate_cue_time",
@@ -875,5 +867,5 @@ __all__ = [
     "is_overlay_cue_key",
     "load_chapter_timing_metadata",
     "next_shot_boundary",
-    "_load_cue_times",
+    "load_cue_times",
 ]

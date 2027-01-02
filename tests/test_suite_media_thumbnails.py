@@ -1460,7 +1460,7 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
         _si("Unknown dims", {"content": "https://ids.si.edu/ids/deliveryService?id=2", "usage": {"access": "CC0"}}),
         _si("Valid CC0 4K", {"content": "https://ids.si.edu/ids/deliveryService?id=3", "usage": {"access": "CC0"}, "width": 4500, "height": 3000}),
     ]}})
-    si_hits = media_selector.fetch_smithsonian_candidates("Baghdad", allowed)
+    si_hits = media_selector._fetch_provider_candidates("smithsonian", "Baghdad", allowed)
     assert len(si_hits) == 1 and (si_hits[0]["width"], si_hits[0]["height"]) == (4500, 3000)
 
 
@@ -1559,7 +1559,7 @@ def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
         ]),
         _si_row("Baghdad probe fallback", "https://ids.si.edu/ids/deliveryService?id=need-probe", [{"label": "High-resolution JPEG", "url": "https://ids.si.edu/ids/deliveryService?id=need-probe"}]),
     ]}})
-    si_hits = media_selector.fetch_smithsonian_candidates("Baghdad", allowed)
+    si_hits = media_selector._fetch_provider_candidates("smithsonian", "Baghdad", allowed)
     assert len(si_hits) == 2 and si_hits[0]["url"].endswith("id=hires") and (si_hits[0]["width"], si_hits[0]["height"]) == (5200, 3466)
     assert si_hits[1]["url"].endswith("id=need-probe") and (si_hits[1]["width"], si_hits[1]["height"]) == (4000, 2666)
     assert probed_urls == ["https://ids.si.edu/ids/deliveryService?id=need-probe"]
@@ -1610,9 +1610,9 @@ def test_pixabay_pexels_truthful_dimension_pairing(monkeypatch):
             ]}
         ),
     )
-    pb_hits = media_selector.fetch_pixabay_candidates("Baghdad", allowed)
+    pb_hits = media_selector._fetch_provider_candidates("pixabay", "Baghdad", allowed)
     assert [(h["width"], h["height"]) for h in pb_hits] == [(5000, 3333), (3840, 2160)]
-    px_hits = media_selector.fetch_pexels_candidates("Baghdad", allowed)
+    px_hits = media_selector._fetch_provider_candidates("pexels", "Baghdad", allowed)
     assert [(h["width"], h["height"]) for h in px_hits] == [(6000, 4000), (3840, 2160)]
 
 
@@ -1784,11 +1784,13 @@ def test_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops(repo_ast_cache):
     assert any(f.startswith("ocr_foreign_hebrew:") for f in heb_flags), heb_flags
     # Approved English terms remain allowed while unapproved brand/signage Latin text is flagged
     assert media_selector.scan_ocr_foreign_text("GTMI 2025") == []
-    # High-res 2x2 tile crops wired in screen_image_for_watermarks_and_logos
+    # High-res 2x2 tile crops wired via _run_screen_ocr_pass called from screen_image_for_watermarks_and_logos
     screen_fn = repo_ast_cache.find_func(REPO_ROOT / "pipeline" / "media_selector.py", "screen_image_for_watermarks_and_logos")
-    assert screen_fn is not None
-    assert "crop" in repo_ast_cache.call_names(screen_fn)
-    assert any(isinstance(n, ast.Constant) and n.value == 1920 for n in ast.walk(screen_fn))
+    ocr_fn = repo_ast_cache.find_func(REPO_ROOT / "pipeline" / "media_selector.py", "_run_screen_ocr_pass")
+    assert screen_fn is not None and ocr_fn is not None
+    assert "_run_screen_ocr_pass" in repo_ast_cache.call_names(screen_fn)
+    assert "crop" in repo_ast_cache.call_names(ocr_fn)
+    assert any(isinstance(n, ast.Constant) and n.value == 1920 for n in ast.walk(ocr_fn))
 
 
 def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest(repo_ast_cache):
@@ -1915,7 +1917,6 @@ def test_arabic_concepts_normalized_score_parity_and_series_reuse(repo_ast_cache
 
 def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_qc, repo_ast_cache):
     """Portrait 1024px floor, uniform metadata dims, missing height= AST check, and unhydrated skip counts."""
-    import pipeline.qc_local as qc_local
     # Canonical portraits_metadata.json has verified width & height on all entries
     pmeta = repo_ast_cache.get_json(REPO_ROOT / "assets" / "people" / "portraits_metadata.json")
     portraits = pmeta["portraits"]
@@ -1929,7 +1930,8 @@ def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_
         "class S01Demo:\n    def construct(self):\n        return framed_portrait_clean('speaker.png', 'Title')\n",
         encoding="utf-8",
     )
-    layout_hits = qc_local._audit_portrait_shots_layout(tmp_path, min_single_speaker_height=4.8)
+    import pipeline.qc_visual as qc_visual
+    layout_hits = qc_visual._audit_portrait_shots_layout(tmp_path, min_single_speaker_height=4.8)
     assert any("omits explicit height=" in h for h in layout_hits), layout_hits
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
     res = live_media_manifest_qc

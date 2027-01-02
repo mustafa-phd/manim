@@ -101,7 +101,7 @@ def _node_pillar(
     ttl = ar_line(title, ttl_w, size=title_size, color=accent)
     head = icon_text_row(icon_name, ttl, accent, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN) if icon_name else ttl
     sub = ar_line(subtitle, max_width, weight="Regular", color=C.TEXT_SOFT)
-    col = rtl_stack(rule, head, sub, buff=0.20, aligned_edge=RIGHT)
+    col = rtl_stack(rule, head, sub, buff=0.20)
     col.node = head
     col.badge = head.icon_mob if icon_name else rule
     return col
@@ -109,7 +109,7 @@ def _node_pillar(
 
 def _build_vacant_chair_3d(accent: str = SKY) -> Group:
     """Extruded true-3D vacant ministerial cabinet chair assembled in local 3D before a single group tilt."""
-    from components.three_d import _apply_tilt
+    from components.three_d import apply_tilt
 
     plinth = pedestal_3d(width=1.95, height=0.18, depth=1.35, color=C.SURFACE_ELEVATED, top_color=GOLD, tilt_deg=(0, 0))
     pedestal = block_3d(width=0.26, height=0.46, depth=0.26, color=GOLD, tilt_deg=(0, 0))
@@ -127,7 +127,7 @@ def _build_vacant_chair_3d(accent: str = SKY) -> Group:
     arm_l.move_to([-0.48, 0.73 + 0.20 - 0.02, -0.04])
 
     chair_3d = Group(plinth, pedestal, seat, backrest, arm_r, arm_l)
-    _apply_tilt(chair_3d, (16, -22))
+    apply_tilt(chair_3d, (16, -22))
     frame_3d_safe(chair_3d)
     return chair_3d
 
@@ -300,18 +300,18 @@ class S93bAhmedKazem(ShotScene):
 
         role_sub = ar_body_line(
             "خبير تحول رقمي", size=28, weight="NORMAL", color=C.TEAL_LIGHT,
-            max_width=7.10, alignment="RIGHT", max_lines=1, strict_single_line=True,
+            max_width=7.10, alignment="RIGHT",
         )
         pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=7.10, size=34, color=C.CREAM, role="heading")
-        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT", strict_single_line=True)
-        blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
+        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT")
+        blk1 = rtl_stack(pt1, sub1, buff=0.14)
         sep_mid = _divider(color=C.BORDER, width=7.10, orientation="h", stroke_width=1.4, opacity=0.85)
         pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=7.10, size=34, color=C.GOLD_LIGHT, role="heading")
-        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT", strict_single_line=True)
-        blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
+        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=7.10, alignment="RIGHT")
+        blk2 = rtl_stack(pt2, sub2, buff=0.14)
 
         mandate_rig, towers_row, mandate_plinth, mandate_link, t_a, t_c = self._build_mandate_rig()
-        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24, aligned_edge=RIGHT)
+        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24)
         hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.44, title_gap=0.44, full_width_header=True)
         mandate_link.put_start_and_end_on(
             [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
@@ -378,7 +378,7 @@ class S94NoMinisterNoBudget(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         self.dividers = (d1, d2)
         self.row_icons = (chair_3d, budget_dial, link_rig)
-        _fg = [*fg_float(chair_3d, amp=0.04, freq=1.5), ("pulse", link_rig.spark, {"base_opacity": 0.55, "amp": 0.35, "freq": 2.6, "scale_amp": 0.06})]
+        _fg = [*fg_float(chair_3d, amp=0.04, freq=1.5), *fg_pulse(link_rig.spark, base_opacity=0.86, amp=0.12, freq=2.6, scale_amp=0.06)]
         cine(
             self,
             p,
@@ -424,7 +424,7 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=30, color=C.GOLD_LIGHT, weight="NORMAL", max_width=4.8, alignment="CENTER", strict_single_line=True)
+        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=30, color=C.GOLD_LIGHT, weight="NORMAL", max_width=4.8, alignment="CENTER")
         minister = centered_stack(minister_portrait, minister_caption, buff=0.10)
 
         status_hdr = ar_line("ميزان الصلاحيات", 4.40, size=SIZE.card_title, color=C.GOLD_PALE)
@@ -451,7 +451,7 @@ class S95MinisterSolved(ShotScene):
         )
         status_rig = Group(status_plinth, status_link, pillars_row)
 
-        left_block = rtl_stack(hdr_row, hdr_rule, status_rig, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        left_block = rtl_stack(hdr_row, hdr_rule, status_rig, b1, b2, b3, buff=0.22)
         hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.56, title_gap=0.48, full_width_header=True)
         status_link.put_start_and_end_on(
             [float(ind1.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
@@ -498,14 +498,14 @@ class S96DedicatedMinistry(ShotScene):
         frame_3d_safe(bridge_viz)
 
         r_ttl = ar_line("ربط البيانات", 4.60, size=SIZE.card_title, color=C.TEAL_LIGHT)
-        r_body = ar_body_line("تكامل المنصات", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        r_text = rtl_stack(r_ttl, r_body, buff=0.22, aligned_edge=RIGHT)
+        r_body = ar_body_line("تكامل المنصات", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT")
+        r_text = rtl_stack(r_ttl, r_body, buff=0.22)
         r_text.title_mob = r_ttl
 
         bp_viz = dossier_3d(width=1.42, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=VIOLET, clause_lines=4, tilt_deg=(16, -22), bg=C.BG)
         l_ttl = ar_line("التشريعات", 4.60, size=SIZE.card_title, color=C.VIOLET_TINT)
-        l_body = ar_body_line("تحديث القوانين", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        l_text = rtl_stack(l_ttl, l_body, buff=0.22, aligned_edge=RIGHT)
+        l_body = ar_body_line("تحديث القوانين", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT")
+        l_text = rtl_stack(l_ttl, l_body, buff=0.22)
         l_text.title_mob = l_ttl
         return (bridge_viz, r_text, bridge_line, bridge_arc, bridge_pkt), (bp_viz, l_text)
 
@@ -581,7 +581,7 @@ class S97SignatureLaw2012(ShotScene):
         n_ttl = ar_line("التوقيع الإلكتروني", 4.65, size=SIZE.card_title, color=C.CORAL_TINT)
         n_sub = _editorial_line("أُقر عام 2012", GOLD, max_width=4.65, size=SIZE.body, color=C.CREAM)
         n_sub2 = _editorial_line("بلا تعليمات نافذة", CORAL, max_width=4.65, size=SIZE.body, color=C.CREAM)
-        note_col = rtl_stack(n_ttl, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
+        note_col = rtl_stack(n_ttl, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), n_sub, n_sub2, buff=0.20)
         top_split = rtl_row(right_visual, divider, note_col, buff=0.36)
 
         span_start, span_end = [part.strip() for part in EPISODE_FACTS.esign_law_span_ar.replace("—", "–").replace("-", "–").split("–", 1)]
@@ -595,7 +595,7 @@ class S97SignatureLaw2012(ShotScene):
         bar_pkts = attach_fg_flow_packets(self, needle_path, color=GOLD, count=3, radius=0.065, speed=0.46)
         timeline_grp = Group(bar, needle_path, needle_dot, bar_pkts)
 
-        body = rtl_stack(top_split, timeline_grp, buff=0.34, aligned_edge=RIGHT)
+        body = rtl_stack(top_split, timeline_grp, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         _fg = fg_float_pulse(ledger, ledger.plinth, amp=0.035, freq=1.5, pulse_freq=2.1)
         cine(
@@ -644,7 +644,6 @@ class S98Instructions2025(ShotScene):
             color=C.TEAL_LIGHT,
             max_width=4.85,
             alignment="RIGHT",
-            strict_single_line=True,
         )
         r_cap = ar_body_line(
             ESIGN_INSTRUCTIONS_ISSUER_AR,
@@ -653,9 +652,8 @@ class S98Instructions2025(ShotScene):
             color=C.CREAM,
             max_width=4.85,
             alignment="RIGHT",
-            strict_single_line=True,
         )
-        gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.20, aligned_edge=RIGHT)
+        gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.20)
         right_col = centered_stack(gazette, gazette_meta, buff=0.24)
 
         divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.85)
@@ -665,10 +663,10 @@ class S98Instructions2025(ShotScene):
         absent_q = ar("؟", size=54, color=C.CORAL_TINT, weight="BOLD").match_x(absent_outline).match_y(absent_outline)
         absent_viz = Group(absent_plinth, absent_outline, absent_q)
         l_ttl = ar_line("الوزارة الجديدة", 4.85, size=SIZE.card_title, color=C.CORAL_TINT)
-        l_status = ar_body_line("غير موجودة آنذاك", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=4.85, alignment="RIGHT", strict_single_line=True)
+        l_status = ar_body_line("غير موجودة آنذاك", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=4.85, alignment="RIGHT")
         l_pt1 = _editorial_line("لم تكن قائمة", CORAL, max_width=4.85, size=SIZE.body, color=C.CREAM)
         l_pt2 = _editorial_line("سبقت التأسيس", GOLD, max_width=4.85, size=SIZE.body, color=C.CREAM)
-        left_meta = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.20, aligned_edge=RIGHT)
+        left_meta = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.20)
         cols = split_columns((gazette, gazette_meta), (absent_viz, left_meta), buff=0.56, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.22)
         right_col, left_col = cols.columns
         g.place_in_body(cols, header_mob=hdr, gap=0.32, fill_safe_width=True)
@@ -703,7 +701,7 @@ class S99MarketActivation(ShotScene):
         r_status = progress_bar_rtl("الإطار القانوني", 1.0, value_text="100%", is_percent=True, color=C.TEAL_LIGHT, width=4.80, height=0.09, depth=0.07, label_size=SIZE.body, label_weight="Regular")
         r_pt1 = _editorial_line("القانون موجود — 2012", TEAL, max_width=4.80, size=SIZE.body, color=C.TEXT_SOFT)
         r_pt2 = _editorial_line("تعليمات أيار 2025", SKY, max_width=4.80, size=SIZE.body, color=C.TEXT_SOFT)
-        r_text = rtl_stack(r_ttl, r_status, r_pt1, r_pt2, buff=0.20, aligned_edge=RIGHT)
+        r_text = rtl_stack(r_ttl, r_status, r_pt1, r_pt2, buff=0.20)
 
         axis_h = _divider(color=C.BORDER, width=4.10, orientation="h", stroke_width=2.6, opacity=0.90)
         axis_v = _divider(color=C.BORDER, height=1.36, orientation="v", stroke_width=2.6, opacity=0.90).align_to(axis_h, RIGHT).align_to(axis_h, DOWN)
@@ -716,7 +714,7 @@ class S99MarketActivation(ShotScene):
         l_ttl = ar_line("السوق؟", 4.80, size=SIZE.card_title, color=C.CORAL_SOFT)
         l_pt1 = _editorial_line("أثره غير معلوم", CORAL, max_width=4.80, size=SIZE.body, color=C.TEXT_SOFT)
         l_pt2 = _editorial_line("العبرة بالتطبيق", GOLD, max_width=4.80, size=SIZE.body, color=C.TEXT_SOFT)
-        l_text = rtl_stack(l_ttl, l_pt1, l_pt2, buff=0.24, aligned_edge=RIGHT)
+        l_text = rtl_stack(l_ttl, l_pt1, l_pt2, buff=0.24)
         return (leg_3d, r_text, r_status), (chart_viz, l_text, flat_curve)
 
     def construct(self):
@@ -781,7 +779,6 @@ class S100CompetitorNotUnifier(ShotScene):
                 color=C.CREAM,
                 max_width=3.40,
                 alignment="RIGHT",
-                strict_single_line=True,
             )
             return rtl_row(ttl, sep_bar, sub, buff=0.16)
 
@@ -790,7 +787,7 @@ class S100CompetitorNotUnifier(ShotScene):
         a3 = _agency_row("المركزي", "المدفوعات", C.TEAL_LIGHT)
         verdict_rule = _divider(color=GOLD, width=2.4, height=0.055, orientation="h", style="bar", opacity=0.92)
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
-        left_col = rtl_stack(a1, a2, a3, verdict_rule, verdict, buff=0.28, aligned_edge=RIGHT)
+        left_col = rtl_stack(a1, a2, a3, verdict_rule, verdict, buff=0.28)
 
         body = rtl_row(right_col, divider, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)

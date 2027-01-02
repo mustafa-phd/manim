@@ -17,15 +17,14 @@ Source: Netflix Arabic Timed Text Style Guide (partnerhelp.netflixstudios.com, a
 from __future__ import annotations
 
 import argparse
+import functools
 from collections.abc import Sequence
-from dataclasses import dataclass
 import math
 import re
 import site
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from xml.sax.saxutils import escape as _xml_escape
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -37,44 +36,30 @@ from pipeline.common import (
     TTML_1_0_PARAMETER_NAMESPACE,
     TTML_1_0_STYLING_NAMESPACE,
     TTML_1_0_VERSION,
-    TTML_LTR_FONT_FAMILY,
-    TTML_RTL_FONT_FAMILY,
+    TTML_LTR_FONT_FAMILY as TTML_LTR_FONT_FAMILY,
+    TTML_RTL_FONT_FAMILY as TTML_RTL_FONT_FAMILY,
     TTML_RTL_LANGUAGES,
+    WEBVTT_CUE_SETTINGS,
+    WEBVTT_STYLE_BLOCK as WEBVTT_STYLE_BLOCK,
+    WEBVTT_STYLE_BLOCK_EN as WEBVTT_STYLE_BLOCK_EN,
+    WEBVTT_TOP_CUE_SETTINGS,
+    SubtitleCue as SubtitleCue,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
+    escape_vtt_cue_text as escape_vtt_cue_text,
+    format_srt as format_srt,
+    format_vtt as format_vtt,
+    parse_ttml_clock_seconds as parse_ttml_clock_seconds,
     read_json_file,
+    render_ttml_xml as _common_render_ttml_xml,
+    ts as ts,
+    ttml_font_family_for_language as ttml_font_family_for_language,
+    webvtt_style_block as webvtt_style_block,
+    write_ttml as _common_write_ttml,
 )
+import pipeline.shot_discovery as _shot_discovery
 
 _bootstrap_cli_package(__package__, __file__)
-
-WEBVTT_CUE_SETTINGS = "line:90%,end position:50% size:80% align:center"
-WEBVTT_TOP_CUE_SETTINGS = "line:10%,start position:50% size:80% align:center"
-WEBVTT_STYLE_BLOCK = (
-    "STYLE\n"
-    "::cue {\n"
-    "  background-color: rgba(10, 14, 24, 0.85);\n"
-    "  color: #F4F6FA;\n"
-    '  font-family: "Noto Kufi Arabic", sans-serif;\n'
-    "  line-height: 1.4;\n"
-    "}\n"
-)
-WEBVTT_STYLE_BLOCK_EN = (
-    "STYLE\n"
-    "::cue {\n"
-    "  background-color: rgba(10, 14, 24, 0.85);\n"
-    "  color: #F4F6FA;\n"
-    '  font-family: "Inter", "Segoe UI", "Roboto", Arial, sans-serif;\n'
-    "  line-height: 1.4;\n"
-    "}\n"
-)
-
-
-def webvtt_style_block(language: str = "ar") -> str:
-    """Return language-appropriate WebVTT STYLE block (Noto Kufi Arabic for RTL, Latin sans-serif otherwise)."""
-    lang = str(language or "ar").strip().lower()
-    if lang.startswith(("ar", "he", "fa", "ur")):
-        return WEBVTT_STYLE_BLOCK
-    return WEBVTT_STYLE_BLOCK_EN
 
 NO_LINE_END = set(
     "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و قبل بعد لو كل إلا نحو".split()
@@ -1019,11 +1004,6 @@ _VTT_ENTITY_MAP: dict[str, str] = {
 _VTT_ENTITY_RE = re.compile(r"&(amp|lt|gt|lrm|rlm|nbsp);")
 
 
-def escape_vtt_cue_text(text: str) -> str:
-    """Escape raw WebVTT cue text characters (``&``, ``<``, ``>``) per W3C WebVTT."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def unescape_vtt_cue_text(text: str) -> str:
     """Unescape W3C WebVTT character references (``&amp;``, ``&lt;``, ``&gt;``, ``&lrm;``, ``&rlm;``, ``&nbsp;``)."""
     if "&" not in text:
@@ -1132,24 +1112,6 @@ def parse_subtitles(text: str):
 _SRT_STRICT_TIMING_RE = re.compile(r"^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})$")
 
 
-@dataclass(frozen=True)
-class SubtitleCue:
-    """Single timed subtitle cue."""
-
-    index: int
-    start_srt: str
-    end_srt: str
-    text: str
-
-    @property
-    def start_vtt(self) -> str:
-        return self.start_srt.replace(",", ".")
-
-    @property
-    def end_vtt(self) -> str:
-        return self.end_srt.replace(",", ".")
-
-
 def parse_srt(srt_text: str) -> list[SubtitleCue]:
     """Parse SubRip (.srt) text into ordered SubtitleCue records."""
     normalized = srt_text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
@@ -1173,47 +1135,6 @@ def parse_srt(srt_text: str) -> list[SubtitleCue]:
     if not cues:
         raise ValueError("SRT input contains zero cues.")
     return cues
-
-
-def format_srt(cues: Sequence[SubtitleCue]) -> str:
-    """Serialize SubtitleCue sequence to canonical SubRip (.srt)."""
-    if not cues:
-        raise ValueError("Cannot format empty cue list to SRT.")
-    out: list[str] = []
-    for cue in cues:
-        out.append(str(cue.index))
-        out.append(f"{cue.start_srt} --> {cue.end_srt}")
-        out.append(cue.text.strip())
-        out.append("")
-    return "\n".join(out)
-
-
-def format_vtt(
-    cues: Sequence[SubtitleCue],
-    language: str = "en",
-    kind: str = "captions",
-    *,
-    include_style: bool = True,
-    cue_settings: str = WEBVTT_CUE_SETTINGS,
-    end_screen_start_s: float | None = None,
-    top_cue_settings: str = WEBVTT_TOP_CUE_SETTINGS,
-) -> str:
-    """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
-    if not cues:
-        raise ValueError("Cannot format empty cue list to WebVTT.")
-    out: list[str] = ["WEBVTT", f"Kind: {kind}", f"Language: {language}", ""]
-    if include_style:
-        out.append(webvtt_style_block(language).rstrip("\n"))
-        out.append("")
-    settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
-    top_suffix = f" {top_cue_settings.strip()}" if top_cue_settings and top_cue_settings.strip() else ""
-    for cue in cues:
-        use_top = end_screen_start_s is not None and parse_ttml_clock_seconds(cue.end_vtt) > end_screen_start_s
-        suffix = top_suffix if use_top else settings_suffix
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{suffix}")
-        out.append(escape_vtt_cue_text(cue.text.strip()))
-        out.append("")
-    return "\n".join(out)
 
 
 def parse_subtitle_end_seconds(path: str | Path) -> float | None:
@@ -1259,22 +1180,6 @@ def _decode_ttml_bytes_safe(raw: bytes) -> str:
     if "\x00" in text:
         raise ValueError("TTML payload contains embedded NUL bytes")
     return text
-
-
-_TTML_CLOCK_TIME_RE = re.compile(r"^(\d{2,}):(\d{2}):(\d{2})(?:\.(\d+))?$")
-
-
-def parse_ttml_clock_seconds(raw: str) -> float:
-    """Parse strict W3C TTML 1.0 Section 10.3.1 clock-time (``HH:MM:SS(.fraction)?``) to seconds."""
-    norm = raw.strip()
-    m = _TTML_CLOCK_TIME_RE.fullmatch(norm)
-    if not m:
-        raise ValueError(f"Invalid TTML 1.0 clock-time {raw!r} (expected HH:MM:SS[.fraction])")
-    hours, minutes, seconds = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    if minutes >= 60 or seconds >= 60:
-        raise ValueError(f"Out-of-range TTML 1.0 clock-time {raw!r} (minutes and seconds must be < 60)")
-    frac = float(f"0.{m.group(4)}") if m.group(4) is not None else 0.0
-    return hours * 3600.0 + minutes * 60.0 + seconds + frac
 
 
 def _extract_ttml_p_lines(p_el) -> list[str]:
@@ -1579,14 +1484,6 @@ def validate_file(
     return cues, problems
 
 
-def ts(t, sep):
-    ms = int(round(t * 1000))
-    h, ms = divmod(ms, 3_600_000)
-    m, ms = divmod(ms, 60_000)
-    s, ms = divmod(ms, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d}{sep}{ms:03d}"
-
-
 def write_srt(cues, path):
     out = [
         f"{i}\n{ts(c['start'], ',')} --> {ts(c['end'], ',')}\n" + "\n".join(c["lines"]) + "\n"
@@ -1619,114 +1516,8 @@ def write_vtt(
     atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
 
 
-def ttml_font_family_for_language(language: str = "ar") -> str:
-    """Return language-aware TTML font family (Noto Kufi Arabic for RTL, Latin sans-serif for LTR)."""
-    lang = str(language or "ar").strip().lower()
-    return TTML_RTL_FONT_FAMILY if lang.startswith(TTML_RTL_LANGUAGES) else TTML_LTR_FONT_FAMILY
-
-
-def render_ttml_xml(
-    cues,
-    *,
-    language: str = "ar",
-    direction: str | None = None,
-    apply_rtl: bool = True,
-    end_screen_start_s: float | None = None,
-) -> str:
-    """Render cues to YouTube-compatible TTML 1.0 XML with language-aware fonts and RTL BiDi isolates."""
-    lang = str(language or "ar").strip()
-    is_rtl = (direction or ("rtl" if lang.lower().startswith(TTML_RTL_LANGUAGES) else "ltr")).strip().lower()
-    text_dir = "rtl" if is_rtl == "rtl" else "ltr"
-    unicode_bidi = "embed" if text_dir == "rtl" else "normal"
-    font_family = _xml_escape(ttml_font_family_for_language(lang), {'"': "&quot;"})
-    layout_lines = [
-        '      <region xml:id="bottomRegion"',
-        '              tts:origin="10% 75%"',
-        '              tts:extent="80% 15%"',
-        '              tts:displayAlign="after"/>',
-    ]
-    if end_screen_start_s is not None:
-        layout_lines.extend([
-            '      <region xml:id="topRegion"',
-            '              tts:origin="10% 10%"',
-            '              tts:extent="80% 15%"',
-            '              tts:displayAlign="before"/>',
-        ])
-    lines_out = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<tt xmlns="{TTML_1_0_NAMESPACE}"',
-        f'    xmlns:ttp="{TTML_1_0_PARAMETER_NAMESPACE}"',
-        f'    xmlns:tts="{TTML_1_0_STYLING_NAMESPACE}"',
-        f'    xml:lang="{_xml_escape(lang)}"',
-        '    ttp:timeBase="media">',
-        "  <head>",
-        "    <styling>",
-        '      <style xml:id="bodyStyle"',
-        f'             tts:fontFamily="{font_family}"',
-        '             tts:color="#F4F6FA"',
-        '             tts:textAlign="center"',
-        f'             tts:direction="{text_dir}"/>',
-        '      <style xml:id="defaultStyle"',
-        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
-        f'             tts:unicodeBidi="{unicode_bidi}"/>',
-        "    </styling>",
-        "    <layout>",
-        *layout_lines,
-        "    </layout>",
-        "  </head>",
-        '  <body region="bottomRegion" style="bodyStyle">',
-        "    <div>",
-    ]
-    for c in cues:
-        begin = ts(c["start"], ".")
-        end = ts(c["end"], ".")
-        raw_lines = [apply_rtl_marks(ln) if (apply_rtl and text_dir == "rtl") else ln for ln in c["lines"]]
-        escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
-        region_attr = ' region="topRegion"' if (end_screen_start_s is not None and float(c["end"]) > end_screen_start_s) else ""
-        lines_out.append(f'      <p begin="{begin}" end="{end}"{region_attr} style="defaultStyle">{escaped}</p>')
-    lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
-    return "\n".join(lines_out)
-
-
-def _infer_end_screen_start_from_vtt(vtt_path: Path) -> float | None:
-    """Infer end-screen threshold from a sibling WebVTT file that already marks top safe-margin cues."""
-    if not vtt_path.is_file():
-        return None
-    vtt_line_re = re.compile(r"^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})(.*)$")
-    last_bottom_end: float | None = None
-    first_top_end: float | None = None
-    for ln in vtt_path.read_text(encoding="utf-8").splitlines():
-        m = vtt_line_re.match(ln.strip())
-        if not m:
-            continue
-        end_s = parse_ttml_clock_seconds(m.group(1))
-        if "line:10%,start" in m.group(2):
-            if first_top_end is None:
-                first_top_end = end_s
-        elif first_top_end is None:
-            last_bottom_end = end_s
-    if first_top_end is None:
-        return None
-    return last_bottom_end if last_bottom_end is not None else max(0.0, first_top_end - 1e-3)
-
-
-def write_ttml(
-    cues,
-    path,
-    *,
-    language: str = "ar",
-    direction: str | None = None,
-    apply_rtl: bool = True,
-    end_screen_start_s: float | None = None,
-) -> Path:
-    """Write YouTube-compatible TTML 1.0 XML timed-text file with language-aware fonts and RTL BiDi isolates."""
-    out_p = Path(path)
-    eff_start = end_screen_start_s if end_screen_start_s is not None else _infer_end_screen_start_from_vtt(out_p.with_suffix(".vtt"))
-    xml = render_ttml_xml(
-        cues, language=language, direction=direction, apply_rtl=apply_rtl, end_screen_start_s=eff_start,
-    )
-    atomic_write_text(out_p, xml, encoding="utf-8")
-    return out_p
+render_ttml_xml = functools.partial(_common_render_ttml_xml, rtl_mark_fn=apply_rtl_marks)
+write_ttml = functools.partial(_common_write_ttml, rtl_mark_fn=apply_rtl_marks)
 
 
 def main(argv=None):
@@ -1752,9 +1543,7 @@ def main(argv=None):
     require_rtl = not args.no_rtl_marks
     cuts = parse_shot_cuts_arg(args.shot_cuts) if args.shot_cuts else None
     if cuts is None and args.episode:
-        from pipeline.shot_discovery import extract_episode_shot_cuts
-
-        ep_cuts = extract_episode_shot_cuts(args.episode)
+        ep_cuts = _shot_discovery.extract_episode_shot_cuts(args.episode)
         cuts = ep_cuts if ep_cuts else None
     if args.validate:
         cues, problems = validate_file(

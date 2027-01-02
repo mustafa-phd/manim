@@ -192,7 +192,7 @@ def test_audio_master_and_finalize_profiles_bt709_and_float32(
 
 
 def test_arabic_cue_normalization_and_alignment():
-    assert cues._normalize_ar_token("إِنَّ") == cues._normalize_ar_token("إن")
+    assert cues.normalize_ar_token("إِنَّ") == cues.normalize_ar_token("إن")
     assert cues._tok_match("العراق", "العراق.")
     words = [
         {"word": "مرحبا", "start": 0.0, "end": 0.4},
@@ -1051,7 +1051,9 @@ def test_evergreen_dialect_and_mobile_title_seo_parity(repo_ast_cache):
     assert "غوغل" not in raw_segments and "كوكل" in raw_segments
     assert "الدفع بواسطة كي أو غيرها" in raw_segments and "بوابة كي" not in raw_segments
     assert not re.search(r"(?<!ال)دفع بواسطة كي", raw_segments)
-    for pat in qc_local._PREMATURE_PROMISE_PATTERNS:
+    from pipeline import qc_delivery
+
+    for pat in qc_delivery._PREMATURE_PROMISE_PATTERNS:
         assert not re.search(pat, raw_segments)
     ep_json = repo_ast_cache.get_json(ep_dir / "episode.json")
     loc_manifest = repo_ast_cache.get_json(ep_dir / "localization_manifest.json")
@@ -3123,7 +3125,7 @@ def test_png_cicp_helpers_and_headless_clip_audit(tmp_path: Path, monkeypatch: p
     raw_bytes = make_png_bytes(64, 36)
     raw_png = tmp_path / "raw.png"
     raw_png.write_bytes(raw_bytes)
-    assert common.read_png_cicp_bytes(raw_bytes) is None and common.has_srgb_cicp(raw_png) is False
+    assert common.read_png_cicp_bytes(raw_bytes) is None and common.read_png_cicp(raw_png) is None
     tagged_bytes = common.inject_png_cicp_bytes(raw_bytes)
     assert common.read_png_cicp_bytes(tagged_bytes) == common.PNG_CICP_SRGB_PAYLOAD
     ihdr_len = struct.unpack(">I", tagged_bytes[8:12])[0]
@@ -3178,17 +3180,17 @@ def test_build_video_atomic_hd_png_save_emits_srgb_cicp(tmp_path: Path):
     assert res_tagged_req["ok"] is False and any("cICP" in v for v in res_tagged_req["violations"])
     dst_fast = tmp_path / "dst_fast.png"
     build_video._atomic_save_exact_hd_png(src_hd, dst_fast, (1280, 720))
-    assert common.has_srgb_cicp(dst_fast) is True
+    assert common.read_png_cicp(dst_fast) == common.PNG_CICP_SRGB_PAYLOAD
     src_small = tmp_path / "src_small.png"
     pil_image.new("RGB", (640, 360), (22, 8, 44)).save(src_small)
     dst_resized = tmp_path / "dst_resized.png"
     build_video._atomic_save_exact_hd_png(src_small, dst_resized, (1280, 720))
-    assert common.has_srgb_cicp(dst_resized) is True
+    assert common.read_png_cicp(dst_resized) == common.PNG_CICP_SRGB_PAYLOAD
     with pil_image.open(dst_resized) as im_r:
         assert im_r.size == (1280, 720)
     dst_direct = tmp_path / "dst_direct.png"
     build_video._atomic_save_png_resized(src_small, dst_direct, (1280, 720))
-    assert common.has_srgb_cicp(dst_direct) is True
+    assert common.read_png_cicp(dst_direct) == common.PNG_CICP_SRGB_PAYLOAD
 
 
 def test_hevc_pass1_null_vui_hrd_sar_and_x264_8x8dct_flags(tmp_path: Path):
@@ -5611,7 +5613,7 @@ def test_two_pass_crf_exclusion_and_build_video_cli_handoff(
     build_video._handle_publish_stages(chain_args, parser, chain_ctx)
     assert (
         loc_calls[-1]["verify_master_video"] == str(export_out)
-        and pkg_calls[-1][0] == str(tmp_path / "dist" / "release_package")
+        and pkg_calls[-1][0] == str(tmp_path / "dist" / "delivery")
         and pkg_calls[-1][1]["verify_master_video"] == str(export_out)
     )
     pkg_explicit, standalone_pkg = tmp_path / "explicit_pkg", tmp_path / "standalone_pkg"
@@ -8294,7 +8296,7 @@ def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: 
         for c in st.extract_chapters_from_metadata(repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md"))
     ]
     assert tuple(meta_ch) == live_ch
-    tmp_chapters_txt = tmp_path / "release_package" / "chapters.txt"
+    tmp_chapters_txt = tmp_path / "delivery" / "chapters.txt"
     tmp_chapters_txt.parent.mkdir(parents=True, exist_ok=True)
     tmp_meta = tmp_path / "meta_sync.md"
     tmp_meta.write_text(repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md"), encoding="utf-8")
@@ -8533,12 +8535,12 @@ def test_package_delivery_clip_ocr_status_manifest_and_fail_closed(tmp_path: Pat
         package_delivery.main(["--out", str(out_fail), *base_args])
     assert not (out_fail / "manifest.json").exists()
 
-    # 4) Missing tesseract records OCR_UNAVAILABLE and fails closed when --strict-clip-ocr is enabled
+    # 4) Missing tesseract fails closed by default with OCR_UNAVAILABLE
     monkeypatch.setattr(package_delivery.shutil, "which", lambda _n: None)
     out_unavail = tmp_path / "pkg_unavail"
-    package_delivery.main(["--out", str(out_unavail), *base_args])
-    man_unavail = json.loads((out_unavail / "manifest.json").read_text(encoding="utf-8"))
-    assert man_unavail["clip_ocr_status"] == "OCR_UNAVAILABLE"
+    with pytest.raises(SystemExit, match="OCR_UNAVAILABLE"):
+        package_delivery.main(["--out", str(out_unavail), *base_args])
+    assert not (out_unavail / "manifest.json").exists()
     out_strict = tmp_path / "pkg_strict"
     with pytest.raises(SystemExit, match="tesseract.*unavailable"):
         package_delivery.main(["--out", str(out_strict), *base_args, "--strict-clip-ocr"])

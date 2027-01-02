@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup, validate_and_sanitize_svg_strict
 from components.three_d import server_rack
-from components.plates import _is_valid_cached_file
+from components.plates import is_valid_cached_file
 from components.shot_helpers import REAL_ROOT
 from pipeline.common import _atomic_write_text
 
@@ -80,7 +80,7 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
     src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
-    if not _is_valid_cached_file(out):
+    if not is_valid_cached_file(out):
         raw_svg = src.read_text(encoding="utf-8")
         # Strip only the exact standard W3C SVG 1.1 public DOCTYPE (no internal subset)
         # emitted by Illustrator on the licensed NordNordWest map; any custom DTD/ENTITY
@@ -122,7 +122,6 @@ def ch03_build_server_rack_column(
 ):
     """Server rack column returning 4-element VGroup(top_row, rule, rack, sub_lbl) matching ch03_build_mou_column."""
     from components.layout import ar_single_label, divider, scaled_ar_label
-    from components.three_d import server_rack
     from components.tokens import ui_color
     from manim import BOLD, DOWN, NORMAL, VGroup
 
@@ -252,13 +251,13 @@ class S18CloudPromise(ShotScene):
         map_col = ch03_build_s18_iraq_map_stage(C.INDIGO_MAP)
         v_div = _divider(color=violet_c, height=min(map_col.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.85)
 
-        col_title = ar_title("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT", strict_single_line=True)
+        col_title = ar_title("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT")
         shield_ic = load_icon("shield-lock-fill", height=0.44, color=ui_color(C.SKY_LIGHT, C.BG), bg=C.BG)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.85)
         b1 = ar_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
         b2 = ar_bullet("سحابة وطنية للبيانات", GOLD, 5.15, size=26)
-        pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.28, aligned_edge=RIGHT)
+        pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.28)
 
         composition = split_columns(
             map_col,
@@ -427,7 +426,7 @@ class S19bGoogleCommerce(ShotScene):
                 Circle(radius=0.13, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.2),
                 Circle(radius=0.065, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0),
             )
-            tag_mob = ar_title(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT", strict_single_line=True, weight="BOLD")
+            tag_mob = ar_title(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT", weight="BOLD")
             lbl_max_w = row_w - 0.65 if has_google else row_w
             lbl_mob = ar_scaled(
                 auto_isolate_bidi(label, allow_latin=True),
@@ -445,10 +444,10 @@ class S19bGoogleCommerce(ShotScene):
                 google_logos.append(g_logo)
             else:
                 lbl_line = lbl_mob
-            txt = rtl_stack(tag_mob, lbl_line, buff=0.10, aligned_edge=RIGHT)
+            txt = rtl_stack(tag_mob, lbl_line, buff=0.10)
             rows.append(rtl_row(node, txt, buff=0.20, aligned_edge=UP))
             nodes.append(node)
-        stack = rtl_stack(*rows, buff=0.38, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.38)
         rail_h = abs(float(nodes[0].get_center()[1]) - float(nodes[-1].get_center()[1]))
         rail = _divider(color=ui_color(C.BORDER, C.BG), height=rail_h, orientation="v", stroke_width=2.4, opacity=0.85)
         rail.next_to((nodes[0].get_center() + nodes[-1].get_center()) / 2.0, ORIGIN, buff=0)
@@ -467,7 +466,7 @@ class S19bGoogleCommerce(ShotScene):
         rack_blades.next_to(rack_chassis, ORIGIN, buff=0)
         rack_model = VGroup(rack_chassis, rack_blades)
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
-        vs_lbl1 = ar_title("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER", strict_single_line=True)
+        vs_lbl1 = ar_title("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER")
         vs_lbl2 = ar_scaled("لا مركز بيانات مشتغلاً", max_width=4.75, color=C.CORAL_TINT, size=SIZE.body, alignment="CENTER", weight=NORMAL, fit_via_scale=False)
         vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
         return vs_col, mou_doc, neq_sym, rack_model, rack_blades, vs_lbl1
@@ -581,20 +580,20 @@ class S20CloudQuestion(ShotScene):
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.22)
 
         shield_ic = load_icon("shield-lock-fill", height=0.46, color=gold_c, bg=C.BG)
-        r_ttl_txt = ar_title("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT", strict_single_line=True)
+        r_ttl_txt = ar_title("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT")
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.18)
         r_rule = _divider(color=teal_c, width=5.05, stroke_width=2.6, opacity=0.84)
         r_b1 = ar_bullet("البناء على القائم", TEAL, 5.05, size=SIZE.body, dot_radius=0.060)
         r_b2 = ar_bullet("تجنب الازدواج", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
-        r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         dup_ic = load_icon("shield-exclamation", height=0.46, color=coral_c, bg=C.BG)
-        l_ttl_txt = ar_title("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT", strict_single_line=True)
+        l_ttl_txt = ar_title("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT")
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
         l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.85)
         l_b1 = ar_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)
         l_b2 = ar_bullet("ملكية البيانات؟", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
-        l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.20)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         v_div = _divider(color=gold_c, height=4.65, orientation="v", stroke_width=2.2, opacity=0.85)
 
